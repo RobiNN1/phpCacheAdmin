@@ -67,12 +67,13 @@ trait RemoteServersTrait {
     /**
      * The only place a remote server is requested, the rest reads it with $this->remote->fetched().
      *
-     * @param array<int, string> $flags
+     * @param array<int, string>    $flags
+     * @param array<string, string> $params
      *
      * @throws DashboardException
      */
-    private function loadRemote(string $section, array $flags = []): void {
-        $this->remote?->fetch($section, $flags);
+    private function loadRemote(string $section, array $flags = [], array $params = []): void {
+        $this->remote?->fetch($section, $flags, $params);
     }
 
     private function isRemote(): bool {

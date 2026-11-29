@@ -14,6 +14,7 @@ use RobiNN\Pca\Dashboards\DashboardException;
 use RobiNN\Pca\Dashboards\DashboardInterface;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
+use RobiNN\Pca\KeyNamespaces;
 use RobiNN\Pca\ReadonlyMode;
 use RobiNN\Pca\Template;
 
@@ -115,6 +116,16 @@ class MemcachedDashboard implements DashboardInterface {
                 return $this->viewKey();
             }
 
+            if (isset($_GET['namespaces'])) {
+                $keys_limit = min(KeyNamespaces::KEYS_LIMIT, max(0, Http::get('nskeys', KeyNamespaces::KEYS_LIMIT)));
+
+                return KeyNamespaces::json($this->namespaceStep((string) Http::get('namespaces', '', true), $keys_limit));
+            }
+
+            if (isset($_GET['deletenamespace'])) {
+                return KeyNamespaces::delete(fn (string $namespace): array => $this->deleteNamespaceStep($namespace));
+            }
+
             if (isset($_GET['deleteall'])) {
                 if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
                     return Helpers::alert('Invalid CSRF token.', 'error');
@@ -131,6 +142,10 @@ class MemcachedDashboard implements DashboardInterface {
                 return Helpers::deleteKey(fn (string $key): bool => $this->memcached->delete($key));
             }
         } catch (DashboardException|MemcachedException $e) {
+            if (isset($_GET['namespaces']) || isset($_GET['deletenamespace'])) {
+                return KeyNamespaces::error($e->getMessage());
+            }
+
             if (isset($_GET['panels']) || isset($_GET['metrics'])) {
                 if (!headers_sent()) {
                     header('Content-Type: application/json');

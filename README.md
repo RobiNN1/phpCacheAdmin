@@ -18,6 +18,7 @@
 - Clean, responsive interface with a **Dark Mode**.
 - Switch between multiple configured servers for Redis, Memcached.
 - **Table or tree view** of the key list, grouped by a configurable separator.
+- **Namespace view** for Redis, Memcached and APCu (also on remote servers): key prefixes with their key count and memory, biggest first, on any database size.
 - Back up and restore your data.
 - Quickly find keys across your cache.
 - View any key's details in a **modal** without leaving the list.
@@ -136,6 +137,9 @@ A remote server can only be monitored. pca-remote.php does not change or delete 
 only the statistics and the key names. Still, those include file paths and key names, so use HTTPS.
 The token goes in a header, it does not end up in the access logs.
 The realpath cache belongs to one PHP process, so it is the one of the worker that answered the request, the same as the local one.
+
+pca-remote.php and phpCacheAdmin only need the same major protocol version (`PROTOCOL` in the file), an update within it
+is optional: an older pca-remote.php still works, e.g. it sends the full key entries where a newer one sends only their sizes.
 
 ## Cronjob
 

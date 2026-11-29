@@ -13,6 +13,7 @@ use RobiNN\Pca\Config;
 use RobiNN\Pca\Format;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\KeyFilters;
+use RobiNN\Pca\KeyNamespaces;
 
 trait RedisKeysList {
     private ?string $filter_error = null;
@@ -21,6 +22,11 @@ trait RedisKeysList {
      * With SCAN, the list stops at the scan size, so it can show only the first matches.
      */
     private bool $scan_partial = false;
+
+    /**
+     * Keys per namespace view request, it also stops after ~0.5 s.
+     */
+    private int $namespace_batch = 100_000;
 
     /**
      * The search and filters from the URL.
@@ -43,14 +49,8 @@ trait RedisKeysList {
         $search = $filters->values['s'];
         $this->template->addGlobal('search_value', $search);
 
-        $mode = $filters->values['match'];
-        $pattern = match ($mode) {
-            'prefix' => $search === '' ? '*' : $this->escapeGlob($search).'*',
-            'regex' => '*', // matched below, Redis patterns are globs
-            default => $this->searchPattern($search),
-        };
-
-        $matcher = $mode === 'regex' ? $filters->matcher() : null;
+        $pattern = $this->searchGlob($filters);
+        $matcher = $filters->values['match'] === 'regex' ? $filters->matcher() : null;
         $this->filter_error = $filters->error;
         $this->scan_partial = false;
 
@@ -103,17 +103,151 @@ trait RedisKeysList {
         // TTL, type and size come from the same script as the key list columns, in chunks.
         $meta = $this->pipeline($keys);
 
-        return array_values(array_filter($keys, static function (string $key) use ($meta, $filters): bool {
-            if (!isset($meta[$key])) {
-                return false; // removed since it was listed
+        return array_values(array_filter($keys, fn (string $key): bool => $this->metaMatches($meta[$key] ?? null, $filters)));
+    }
+
+    /**
+     * @param array<string, mixed>|null $info One key of pipeline(), null when the key was removed since it was listed.
+     */
+    private function metaMatches(?array $info, KeyFilters $filters): bool {
+        if ($info === null) {
+            return false;
+        }
+
+        return !$filters->active() || $filters->matches([
+                'ttl'  => (int) $info['ttl'],
+                'type' => (string) $info['type'],
+                'size' => (int) $info['size'],
+            ]);
+    }
+
+    /**
+     * A regex is matched in PHP, Redis patterns are globs.
+     */
+    private function searchGlob(KeyFilters $filters): string {
+        $search = $filters->values['s'];
+
+        return match ($filters->values['match']) {
+            'prefix' => $search === '' ? '*' : $this->escapeGlob($search).'*',
+            'regex' => '*',
+            default => $this->searchPattern($search),
+        };
+    }
+
+    /**
+     * Keys inside the prefix that match the search, the other filters are left to namespaceSizes().
+     *
+     * @return array{cursor: string, scanned: int, keys: array<int, string>}
+     *
+     * @throws Exception
+     */
+    private function namespaceKeys(string $prefix, string $cursor): array {
+        $filters = $this->keyFilters();
+        $separator = (string) ($this->servers[$this->current_server]['separator'] ?? ':');
+        $glob = $this->searchGlob($filters);
+        $matchers = $filters->values['match'] === 'regex' ? [$filters->matcher()] : [];
+
+        if ($prefix === '') {
+            $pattern = $glob;
+        } else {
+            $pattern = KeyNamespaces::glob($prefix, $separator);
+
+            if ($glob !== '*') {
+                $matchers[] = static fn (string $key): bool => fnmatch($glob, $key);
+            }
+        }
+
+        if (!$this->usesScan()) {
+            $keys = $this->redis->keys($pattern);
+            $next = '0';
+        } else {
+            $deadline = hrtime(true) + 500_000_000;
+            $keys = [];
+            $next = '0';
+
+            foreach ($this->redis->scanBatches($pattern, min(1000, $this->namespace_batch), $this->scanType($filters->values['type']), $cursor) as $next => $batch) {
+                array_push($keys, ...$batch);
+
+                if (count($keys) >= $this->namespace_batch || hrtime(true) >= $deadline) {
+                    break;
+                }
+            }
+        }
+
+        $scanned = count($keys);
+
+        foreach (array_filter($matchers) as $matcher) {
+            $keys = array_values(array_filter($keys, $matcher));
+        }
+
+        return ['cursor' => $next, 'scanned' => $scanned, 'keys' => $keys];
+    }
+
+    /**
+     * Sizes of the keys that pass the filters, without filters MEMORY USAGE is enough.
+     *
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, int>
+     *
+     * @throws Exception
+     */
+    private function namespaceSizes(array $keys, KeyFilters $filters): array {
+        $sizes = [];
+
+        if ($keys === []) {
+            return [];
+        }
+
+        if (!$filters->active() && $this->isCommandSupported('MEMORY')) {
+            foreach (array_chunk($keys, 1000) as $chunk) {
+                $sizes += $this->redis->memoryUsage($chunk);
             }
 
-            return $filters->matches([
-                'ttl'  => (int) $meta[$key]['ttl'],
-                'type' => (string) $meta[$key]['type'],
-                'size' => (int) $meta[$key]['size'],
-            ]);
-        }));
+            return $sizes;
+        }
+
+        foreach ($this->pipeline($keys) as $key => $info) {
+            if ($this->metaMatches($info, $filters)) {
+                $sizes[$key] = (int) $info['size'];
+            }
+        }
+
+        return $sizes;
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws Exception
+     */
+    public function namespaceStep(string $prefix, string $cursor, int $keys_limit): array {
+        $result = $this->namespaceKeys($prefix, $cursor);
+        $separator = (string) ($this->servers[$this->current_server]['separator'] ?? ':');
+        $sizes = $this->namespaceSizes($result['keys'], $this->keyFilters());
+
+        return ['cursor' => $result['cursor'], 'scanned' => $result['scanned']] + KeyNamespaces::group($sizes, $prefix, $separator, $keys_limit);
+    }
+
+    /**
+     * One request of deleting a namespace, with the search and filters of the view.
+     *
+     * @return array{cursor: string, deleted: int}
+     *
+     * @throws Exception
+     */
+    private function deleteNamespaceStep(string $namespace, string $cursor): array {
+        $result = $this->namespaceKeys($namespace, $cursor);
+        $filters = $this->keyFilters();
+        $keys = $filters->active() ? array_map(strval(...), array_keys($this->namespaceSizes($result['keys'], $filters))) : $result['keys'];
+        $deleted = 0;
+
+        // Cluster keys can live in different slots.
+        foreach (array_chunk($keys, $this->is_cluster ? 1 : 500) as $chunk) {
+            $deleted += (int) $this->redis->del(...$chunk);
+        }
+
+        return ['cursor' => $result['cursor'], 'deleted' => $deleted];
     }
 
     /**

@@ -43,11 +43,13 @@ interface RedisCompatibilityInterface {
     /**
      * SCAN the whole keyspace, one batch of keys at a time, so that the caller can stop early.
      *
+     * Each batch is keyed by the cursor that continues after it, so a scan can go on in another request.
+     *
      * @param string|null $type Only keys of this type (SCAN TYPE, Redis >= 6.0). Clusters ignore it, so the caller checks the type too.
      *
-     * @return iterable<int, array<int, string>>
+     * @return iterable<string, array<int, string>>
      */
-    public function scanBatches(string $pattern, int $count, ?string $type = null): iterable;
+    public function scanBatches(string $pattern, int $count, ?string $type = null, string $cursor = '0'): iterable;
 
     /**
      * Keep the dashboard's own commands (e.g. HLEN in the key list) from changing the LRU/LFU data of the keys.
@@ -136,6 +138,15 @@ interface RedisCompatibilityInterface {
      * Alias to a vRem().
      */
     public function vectorRem(string $key, string $element): bool;
+
+    /**
+     * MEMORY USAGE of each key (Redis >= 4.0), a removed key is left out.
+     *
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, int>
+     */
+    public function memoryUsage(array $keys): array;
 
     /**
      * Pipeline keys for better performance.

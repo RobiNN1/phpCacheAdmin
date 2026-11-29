@@ -112,6 +112,25 @@ final class PcaRemoteTest extends TestCase {
         $this->assertSame(['pu-remote-key'], array_column(PcaRemote\section('apcu', ['keys' => '1'])['keys'], 'key'));
     }
 
+    public function testApcuKeySizesOfAPrefix(): void {
+        $this->skipWithoutApcu();
+
+        apcu_store('pu-ns:a', 'x');
+        apcu_store('pu-ns:b', str_repeat('x', 1000));
+        apcu_store('pu-other', 'x');
+
+        $data = PcaRemote\section('apcu', ['keys' => '1', 'fields' => 'sizes', 'prefix' => 'pu-ns:']);
+
+        // Only the key and its size, no entries.
+        $this->assertArrayNotHasKey('keys', $data);
+        $this->assertSame(['pu-ns:a', 'pu-ns:b'], array_keys($data['key_sizes']));
+        $this->assertGreaterThan($data['key_sizes']['pu-ns:a'], $data['key_sizes']['pu-ns:b']);
+
+        // The prefix is matched literally, and it narrows the full entries too.
+        $this->assertSame([], PcaRemote\section('apcu', ['keys' => '1', 'fields' => 'sizes', 'prefix' => 'pu-.*'])['key_sizes']);
+        $this->assertSame(['pu-other'], array_column(PcaRemote\section('apcu', ['keys' => '1', 'prefix' => 'pu-o'])['keys'], 'key'));
+    }
+
     /**
      * @throws JsonException
      */

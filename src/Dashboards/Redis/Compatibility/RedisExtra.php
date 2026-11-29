@@ -21,6 +21,52 @@ trait RedisExtra {
      */
     private ?array $modules_cache = null;
 
+    protected function memoryUsageScript(): string {
+        static $script = null;
+
+        return $script ??= (string) file_get_contents(__DIR__.'/memory_usage.lua');
+    }
+
+    /**
+     * Key => bytes from memory_usage.lua, without the removed keys.
+     *
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, int>
+     */
+    protected function usageResults(array $keys, mixed $sizes): array {
+        if (!is_array($sizes) || count($sizes) !== count($keys)) {
+            return [];
+        }
+
+        return array_filter(array_combine($keys, $sizes), static fn (mixed $size): bool => $size >= 0);
+    }
+
+    /**
+     * A cluster cursor is "master index:cursor", '0' is the start and the end.
+     *
+     * @return array{0: int, 1: string}
+     */
+    protected function splitClusterCursor(string $cursor): array {
+        if (!str_contains($cursor, ':')) {
+            return [0, '0'];
+        }
+
+        [$index, $node_cursor] = explode(':', $cursor, 2);
+
+        return [max(0, (int) $index), $node_cursor];
+    }
+
+    /**
+     */
+    protected function clusterCursor(int $index, string $node_cursor, int $nodes): string {
+        if ($node_cursor !== '0' && $node_cursor !== '') {
+            return $index.':'.$node_cursor;
+        }
+
+        return $index + 1 < $nodes ? ($index + 1).':0' : '0';
+    }
+
     /**
      * The access fields that get_key_info.lua appends in "access" mode, -1 when the policy does not track them.
      *

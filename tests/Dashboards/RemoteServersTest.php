@@ -8,7 +8,9 @@ declare(strict_types=1);
 
 namespace Tests\Dashboards;
 
+use Iterator;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\Dashboards\APCu\APCuDashboard;
@@ -18,6 +20,7 @@ use RobiNN\Pca\Dashboards\Realpath\RealpathDashboard;
 use RobiNN\Pca\Dashboards\RemoteClient;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Template;
+use RobiNN\PcaRemote;
 
 /**
  * The remote server is this PHP (InProcessRemoteClient), it must show what the local one does.
@@ -204,13 +207,59 @@ final class RemoteServersTest extends TestCase {
     /**
      * @throws DashboardException
      */
-    public function testDifferentProtocol(): void {
+    public function testNewerMajorProtocol(): void {
         $client = $this->client(['name' => 'Remote', 'url' => 'http://remote.test/pca-remote.php']);
-        $client->response = ['protocol' => 999, 'loaded' => true];
+        $client->response = ['protocol' => '999.0', 'loaded' => true];
 
-        $this->expectExceptionObject(new DashboardException('pca-remote.php on Remote is a different version, update it there.'));
+        $this->expectExceptionObject(new DashboardException('pca-remote.php on Remote is newer (protocol 999.0) than this phpCacheAdmin, update phpCacheAdmin.'));
 
         $client->fetch('realpath');
+    }
+
+    /**
+     * @throws DashboardException
+     */
+    public function testOlderMajorProtocol(): void {
+        $client = $this->client(['name' => 'Remote', 'url' => 'http://remote.test/pca-remote.php']);
+        $client->response = ['protocol' => '0.9', 'loaded' => true];
+
+        $this->expectExceptionObject(new DashboardException('pca-remote.php on Remote is too old (protocol 0.9), update it there.'));
+
+        $client->fetch('realpath');
+    }
+
+    /**
+     * @throws DashboardException
+     */
+    public function testMissingProtocol(): void {
+        $client = $this->client(['name' => 'Remote', 'url' => 'http://remote.test/pca-remote.php']);
+        $client->response = ['protocol' => 'one', 'loaded' => true];
+
+        $this->expectExceptionObject(new DashboardException('The response from Remote has no protocol version, update pca-remote.php there.'));
+
+        $client->fetch('realpath');
+    }
+
+    /**
+     * Another minor of the same major works, so does the integer 1 of pca-remote.php before minor versions.
+     *
+     * @throws DashboardException
+     */
+    #[DataProvider('sameMajorProtocols')]
+    public function testSameMajorProtocol(int|string $protocol): void {
+        $client = $this->client(['name' => 'Remote', 'url' => 'http://remote.test/pca-remote.php']);
+        $client->response = ['protocol' => $protocol, 'loaded' => true];
+
+        $this->assertSame($protocol, $client->fetch('realpath')['protocol']);
+    }
+
+    /**
+     * @return Iterator<string, array{int|string}>
+     */
+    public static function sameMajorProtocols(): Iterator {
+        yield 'integer 1' => [1];
+        yield '1.0' => ['1.0'];
+        yield 'newer minor' => ['1.99'];
     }
 
     /**
@@ -280,6 +329,83 @@ final class RemoteServersTest extends TestCase {
 
         $this->assertStringContainsString('A remote server can only be monitored.', $this->apcu(true)->ajax());
         $this->assertTrue(apcu_exists('pu-remote-key'));
+    }
+
+    public function testApcuNamespaceView(): void {
+        $this->skipWithoutApcu();
+
+        apcu_store('pu-ns:user:1', 'x');
+        apcu_store('pu-ns:user:2', 'x');
+        apcu_store('pu-ns:config', 'x');
+
+        // The remote server answers like this one, from the keys of pca-remote.php.
+        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        $local = $this->apcu(false)->ajax();
+        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        $remote = $this->apcu(true)->ajax();
+
+        $this->assertStringContainsString('"name":"user","count":2', $remote);
+        $this->assertSame($local, $remote);
+    }
+
+    public function testApcuNamespaceViewAsksOnlyForSizes(): void {
+        $this->skipWithoutApcu();
+
+        apcu_store('pu-ns:user:1', 'x');
+        apcu_store('pu-other', 'x');
+
+        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        $this->apcu(true)->ajax();
+        $response = $this->lastClient()->fetched('apcu');
+
+        $this->assertSame(['pu-ns:user:1'], array_keys($response['key_sizes']));
+        $this->assertArrayNotHasKey('keys', $response);
+
+        // A filter needs the full entries.
+        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns', 'minsize' => '1'];
+        $this->apcu(true)->ajax();
+        $this->assertArrayHasKey('keys', $this->lastClient()->fetched('apcu'));
+    }
+
+    public function testApcuNamespaceViewWithAnOlderRemote(): void {
+        $this->skipWithoutApcu();
+
+        apcu_store('pu-ns:user:1', 'x');
+        apcu_store('pu-ns:user:2', 'x');
+        apcu_store('pu-other', 'x');
+
+        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        $dashboard = $this->apcu(true);
+
+        // pca-remote.php before 'fields' and 'prefix' sends every full entry.
+        $old = PcaRemote\section('apcu', ['keys' => '1']);
+        $this->lastClient()->response = ['protocol' => PcaRemote\PROTOCOL, 'php' => PHP_VERSION] + $old;
+
+        $this->assertStringContainsString('"namespaces":[{"name":"user","count":2', $dashboard->ajax());
+    }
+
+    public function testApcuNamespaceViewPage(): void {
+        $this->skipWithoutApcu();
+
+        apcu_store('pu-remote-key', 'value');
+        $_GET = ['tab' => 'keys', 'view' => 'namespaces'];
+        $html = $this->apcu(true)->dashboard();
+
+        // No key view and no delete on a remote server, and the page leaves the keys to the namespace requests.
+        $this->assertStringContainsString('data-key-url=""', $html);
+        $this->assertStringNotContainsString('ns-delete', $html);
+        $this->assertArrayNotHasKey('keys', $this->lastClient()->fetched('apcu'));
+    }
+
+    public function testApcuNamespaceIsNotDeleted(): void {
+        $this->skipWithoutApcu();
+
+        apcu_store('pu-ns:user:1', 'x');
+        $_GET = ['deletenamespace' => ''];
+        $_POST = ['namespace' => 'pu-ns:user'];
+
+        $this->assertStringContainsString('A remote server can only be monitored.', $this->apcu(true)->ajax());
+        $this->assertTrue(apcu_exists('pu-ns:user:1'));
     }
 
     public function testApcuKeyValueIsNotShown(): void {

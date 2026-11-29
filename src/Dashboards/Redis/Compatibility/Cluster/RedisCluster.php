@@ -161,16 +161,21 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
     /**
      * The type is not passed on, phpredis does not support it for a cluster node.
      *
-     * @return iterable<int, array<int, string>>
+     * @return iterable<string, array<int, string>>
      *
      * @throws RedisClusterException
      */
-    public function scanBatches(string $pattern, int $count, ?string $type = null): iterable {
-        foreach ($this->nodes as $node) {
-            $iterator = null;
+    public function scanBatches(string $pattern, int $count, ?string $type = null, string $cursor = '0'): iterable {
+        $nodes = array_values($this->nodes);
+        $node_count = count($nodes);
+        [$first, $node_cursor] = $this->splitClusterCursor($cursor);
 
-            while (false !== ($scan = $this->scan($iterator, $node, $pattern, $count))) {
-                yield array_map(strval(...), $scan);
+        for ($index = $first; $index < $node_count; $index++) {
+            // null starts a node, 0 means it is done.
+            $iterator = $index === $first && $node_cursor !== '0' ? (int) $node_cursor : null;
+
+            while (false !== ($scan = $this->scan($iterator, $nodes[$index], $pattern, $count))) {
+                yield $this->clusterCursor($index, (string) $iterator, $node_count) => array_map(strval(...), $scan);
             }
         }
     }
@@ -294,6 +299,17 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      */
     public function vectorRem(string $key, string $element): bool {
         return $this->supportsVectorSets() && $this->vrem($key, $element);
+    }
+
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, int>
+     *
+     * @throws RedisClusterException
+     */
+    public function memoryUsage(array $keys): array {
+        return array_map(static fn (array $info): int => (int) $info['size'], $this->pipelineKeys($keys));
     }
 
     /**

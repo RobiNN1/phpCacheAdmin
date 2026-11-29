@@ -165,14 +165,15 @@ class KeyFilters {
     /**
      * Data for partials/key_filters.twig.
      *
-     * @param array<string, string> $labels  Labels of the filters, e.g. ['nf' => 'Never hit', 'minsize' => 'Memory (bytes)'].
-     * @param string|null           $delete  Label of the button that removes the matching keys, null hides it.
-     * @param string                $noun    What the list holds, e.g. "script", the plural adds an "s".
-     * @param bool                  $partial The list stopped at a limit (Redis SCAN), there can be more matching keys than shown.
+     * @param int|null              $matching How many keys match, null when the list does not count them (namespace view).
+     * @param array<string, string> $labels   Labels of the filters, e.g. ['nf' => 'Never hit', 'minsize' => 'Memory (bytes)'].
+     * @param string|null           $delete   Label of the button that removes the matching keys, null hides it.
+     * @param string                $noun     What the list holds, e.g. "script", the plural adds an "s".
+     * @param bool                  $partial  The list stopped at a limit (Redis SCAN), there can be more matching keys than shown.
      *
      * @return array<string, mixed>
      */
-    public function view(int $matching, array $labels = [], ?string $delete = 'Delete', string $note = '', string $noun = 'key', bool $partial = false): array {
+    public function view(?int $matching, array $labels = [], ?string $delete = 'Delete', string $note = '', string $noun = 'key', bool $partial = false): array {
         $keep = ['dashboard', 'server', 'db', 'tab', 'view', 'sortdir', 'sortcol', 'pp', 'ignore'];
 
         return [
@@ -189,7 +190,7 @@ class KeyFilters {
             'types'     => $this->types,
             'modes'     => self::MATCH_MODES,
             'open'      => $this->values['match'] !== 'contains' || $this->narrowed(),
-            'matching'  => $this->narrowed() ? $matching : null,
+            'matching'  => $this->narrowed() ? $matching : null, // null hides the count and the delete button
             'delete'    => $delete,
             'noun'      => $noun,
             'partial'   => $partial,

@@ -1,0 +1,81 @@
+{# Filled in by NamespaceView in scripts.js. #}
+{% set columns = 'grid gap-x-4 items-center grid-cols-[minmax(0,1fr)_4.5rem_2.5rem] md:grid-cols-[minmax(0,1fr)_7rem_6rem_10rem_4rem]' %}
+{% set row = columns ~ ' py-2 px-6 text-sm border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-white/5' %}
+{% set share %}
+    <div class="hidden gap-2 items-center md:flex" title="Share of the level's memory">
+        <div class="grow h-1.5 bg-gray-200 rounded-full dark:bg-gray-700">
+            <div class="h-1.5 rounded-full ns-bar bg-primary-500"></div>
+        </div>
+        <span class="w-10 text-xs text-right text-gray-600 dark:text-gray-300 ns-percent"></span>
+    </div>
+{% endset %}
+
+<div class="namespaceview" data-separator="{{ separator ?: ':' }}" data-per-page="{{ get('pp', 50) }}" data-total="{{ namespace_total ?? '' }}"
+     data-keys-limit="{{ constant('RobiNN\\Pca\\KeyNamespaces::KEYS_LIMIT') }}" data-key-url="{{ is_remote|default(false) ? '' : link([], {view: 'key', key: '__key__'}) }}">
+    <div class="flex flex-wrap gap-x-4 gap-y-2 justify-between items-center py-2 px-6 border-t border-gray-200 dark:border-gray-700">
+        <span class="text-xs text-gray-600 dark:text-gray-300 ns-summary"></span>
+        <button type="button" class="py-1 px-2 text-xs text-gray-900 bg-gray-100 rounded-sm dark:text-gray-100 dark:bg-gray-900 hover:bg-gray-300 dark:hover:bg-gray-700 ns-expand-all">Expand all</button>
+    </div>
+
+    <div class="{{ columns }} py-2 px-6 text-xs font-bold uppercase border-y border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
+        <span>Namespace</span>
+        <span class="hidden text-right md:block">Keys</span>
+        <span class="text-right">Memory</span>
+        <span class="hidden md:block">Share</span>
+        <span></span>
+    </div>
+
+    <div class="ns-level" data-prefix="" data-depth="0"></div>
+
+    <template id="ns-namespace">
+        <div class="ns-item">
+            <div class="{{ row }}">
+                <button type="button" class="flex gap-2 items-center min-w-0 text-left ns-toggle" aria-expanded="false">
+                    {{ svg('down', 10, 'shrink-0 -rotate-90 transition-transform') }}
+                    <span class="font-semibold truncate text-primary-500 dark:text-primary-400 ns-name"></span>
+                </button>
+                <span class="hidden text-right whitespace-nowrap md:block ns-count"></span>
+                <span class="text-right whitespace-nowrap ns-size"></span>
+                {{ share }}
+                <div class="flex gap-2 justify-end items-center">
+                    <a class="text-gray-500 dark:text-gray-400 hover:text-primary-500 ns-filter" title="Open in the table view">{{ svg('tableview', 16) }}</a>
+                    {% if not readonly %}
+                        <button type="button" class="text-red-500 hover:text-red-700 ns-delete" title="Delete the keys of this namespace">{{ svg('trash', 16) }}</button>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="hidden ns-level"></div>
+        </div>
+    </template>
+
+    <template id="ns-key">
+        <div class="{{ row }}">
+            <a class="font-semibold truncate text-primary-500 dark:text-primary-400 dark:hover:text-primary-300 hover:text-primary-700 ns-key"{{ config('keymodal', false) ? ' data-view-key' : '' }}></a>
+            <span class="hidden md:block"></span>
+            <span class="text-right whitespace-nowrap ns-size"></span>
+            {{ share }}
+            <span></span>
+        </div>
+    </template>
+
+    <template id="ns-message">
+        <div class="py-2 px-6 text-sm text-gray-600 border-t border-gray-200 dark:border-gray-700 dark:text-gray-300 ns-text"></div>
+    </template>
+
+    <template id="ns-more">
+        <div class="py-2 px-6 text-sm text-gray-600 border-t border-gray-200 dark:border-gray-700 dark:text-gray-300">
+            <span class="ns-text"></span>
+            <a class="font-semibold text-primary-500 dark:text-primary-400 hover:text-primary-700 ns-filter">Open in the table view</a>
+        </div>
+    </template>
+
+    <template id="ns-pager">
+        <div class="flex flex-wrap gap-2 justify-between items-center py-2 px-6 text-xs text-gray-600 bg-gray-50 border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 dark:bg-gray-800">
+            <span class="ns-text"></span>
+            <span class="flex gap-1">
+                <button type="button" class="py-1 px-2 bg-white rounded-sm dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-50 disabled:pointer-events-none ns-page" data-step="-1" aria-label="Previous page">&laquo;</button>
+                <button type="button" class="py-1 px-2 bg-white rounded-sm dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-50 disabled:pointer-events-none ns-page" data-step="1" aria-label="Next page">&raquo;</button>
+            </span>
+        </div>
+    </template>
+</div>

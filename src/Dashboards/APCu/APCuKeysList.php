@@ -8,9 +8,11 @@ declare(strict_types=1);
 
 namespace RobiNN\Pca\Dashboards\APCu;
 
+use APCUIterator;
 use RobiNN\Pca\Format;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\KeyFilters;
+use RobiNN\Pca\KeyNamespaces;
 
 trait APCuKeysList {
     private ?string $filter_error = null;
@@ -55,6 +57,108 @@ trait APCuKeysList {
         }
 
         return $keys;
+    }
+
+    /**
+     * Key => size inside the prefix, with the search and filters.
+     *
+     * @return array<int|string, int>
+     */
+    private function namespaceKeys(string $prefix): array {
+        $start = $prefix === '' ? '' : $prefix.$this->separator();
+        $filters = $this->keyFilters();
+
+        if (!$filters->active()) {
+            /** @var array<int|string, int>|null $sizes */
+            $sizes = $this->remote === null ? $this->localKeySizes($start) : $this->remote->fetched('apcu')['key_sizes'] ?? null;
+
+            if (is_array($sizes)) {
+                return $this->searchSizes($sizes, $filters);
+            }
+        }
+
+        $sizes = [];
+
+        foreach ($this->getAllKeys() as $item) {
+            $key = (string) $item['key'];
+
+            if ($start === '' || str_starts_with($key, $start)) {
+                $sizes[$key] = (int) ($item['mem_size'] ?? 0);
+            }
+        }
+
+        return $sizes;
+    }
+
+    /**
+     * An older pca-remote.php ignores these and sends the full entries.
+     *
+     * @return array<string, string>
+     */
+    private function namespaceRemoteParams(string $prefix): array {
+        if ($this->keyFilters()->active()) {
+            return [];
+        }
+
+        return ['fields' => 'sizes'] + ($prefix === '' ? [] : ['prefix' => $prefix.$this->separator()]);
+    }
+
+    /**
+     * @return array<int|string, int>
+     */
+    private function localKeySizes(string $start): array {
+        $pattern = $start === '' ? null : '/^'.preg_quote($start, '/').'/';
+        $sizes = [];
+
+        foreach (new APCUIterator($pattern, APC_ITER_KEY | APC_ITER_MEM_SIZE, 1000, APC_LIST_ACTIVE) as $item) {
+            $sizes[$item['key']] = $item['mem_size'];
+        }
+
+        return $sizes;
+    }
+
+    /**
+     * The sizes are already inside the prefix, matched by APCu or by pca-remote.php.
+     *
+     * @param array<int|string, int> $sizes
+     *
+     * @return array<int|string, int>
+     */
+    private function searchSizes(array $sizes, KeyFilters $filters): array {
+        $matcher = $filters->matcher();
+        $this->filter_error = $filters->error;
+
+        if ($matcher === null) {
+            return $sizes;
+        }
+
+        return array_filter($sizes, static fn (int|string $key): bool => $matcher((string) $key), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * One request reads the whole level.
+     *
+     * @return array<string, mixed>
+     */
+    public function namespaceStep(string $prefix, int $keys_limit): array {
+        $sizes = $this->namespaceKeys($prefix);
+
+        return ['cursor' => '0', 'scanned' => count($sizes)] + KeyNamespaces::group($sizes, $prefix, $this->separator(), $keys_limit);
+    }
+
+    /**
+     * Deletes the keys of a namespace, with the search and filters of the view.
+     *
+     * @return array{cursor: string, deleted: int}
+     */
+    private function deleteNamespaceStep(string $namespace): array {
+        $deleted = 0;
+
+        foreach (array_keys($this->namespaceKeys($namespace)) as $key) {
+            $deleted += apcu_delete((string) $key) ? 1 : 0;
+        }
+
+        return ['cursor' => '0', 'deleted' => $deleted];
     }
 
     /**

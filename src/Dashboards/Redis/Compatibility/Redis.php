@@ -160,13 +160,11 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
     }
 
     /**
-     * @return iterable<int, array<int, string>>
+     * @return iterable<string, array<int, string>>
      *
      * @throws RedisException
      */
-    public function scanBatches(string $pattern, int $count, ?string $type = null): iterable {
-        $cursor = '0';
-
+    public function scanBatches(string $pattern, int $count, ?string $type = null, string $cursor = '0'): iterable {
         do {
             $args = ['SCAN', $cursor, 'MATCH', $pattern, 'COUNT', (string) $count, ...($type !== null ? ['TYPE', $type] : [])];
             $reply = $this->rawcommand(...$args);
@@ -177,7 +175,7 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
 
             $cursor = (string) $reply[0];
 
-            yield array_map(strval(...), $reply[1]);
+            yield $cursor => $reply[1];
         } while ($cursor !== '0');
     }
 
@@ -300,6 +298,17 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
      */
     public function vectorRem(string $key, string $element): bool {
         return $this->supportsVectorSets() && $this->vrem($key, $element);
+    }
+
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, int>
+     *
+     * @throws RedisException
+     */
+    public function memoryUsage(array $keys): array {
+        return $this->usageResults($keys, $this->eval($this->memoryUsageScript(), $keys, count($keys)));
     }
 
     /**

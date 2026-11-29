@@ -123,13 +123,11 @@ class Predis extends Client implements RedisCompatibilityInterface {
     }
 
     /**
-     * @return iterable<int, array<int, string>>
+     * @return iterable<string, array<int, string>>
      *
      * @throws Exception
      */
-    public function scanBatches(string $pattern, int $count, ?string $type = null): iterable {
-        $cursor = '0';
-
+    public function scanBatches(string $pattern, int $count, ?string $type = null, string $cursor = '0'): iterable {
         do {
             $args = ['SCAN', $cursor, 'MATCH', $pattern, 'COUNT', (string) $count, ...($type !== null ? ['TYPE', $type] : [])];
             $reply = $this->executeRaw($args);
@@ -140,7 +138,7 @@ class Predis extends Client implements RedisCompatibilityInterface {
 
             $cursor = (string) $reply[0];
 
-            yield array_map(strval(...), $reply[1]);
+            yield $cursor => $reply[1];
         } while ($cursor !== '0');
     }
 
@@ -233,6 +231,15 @@ class Predis extends Client implements RedisCompatibilityInterface {
 
     public function rawcommand(string $command, mixed ...$arguments): mixed {
         return $this->executeRaw(func_get_args());
+    }
+
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, int>
+     */
+    public function memoryUsage(array $keys): array {
+        return $this->usageResults($keys, $this->eval($this->memoryUsageScript(), count($keys), ...$keys));
     }
 
     /**

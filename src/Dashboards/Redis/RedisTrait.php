@@ -16,6 +16,7 @@ use RobiNN\Pca\Dashboards\DashboardException;
 use RobiNN\Pca\Format;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
+use RobiNN\Pca\KeyNamespaces;
 use RobiNN\Pca\Paginator;
 
 trait RedisTrait {
@@ -169,6 +170,21 @@ trait RedisTrait {
             } else {
                 Helpers::alert('Invalid CSRF token.', 'error');
             }
+        }
+
+        if (KeyNamespaces::shown()) {
+            $filters = $this->keyFilters();
+            $all_keys = $this->redis->databaseSize();
+            $this->template->addGlobal('search_value', $filters->values['s']);
+            KeyNamespaces::alertInvalidSearch($filters);
+
+            return [
+                'keys'            => [],
+                'all_keys'        => $all_keys,
+                'paginator'       => '',
+                'key_filters'     => $filters->view(null, ['minsize' => 'Memory (bytes)']),
+                'namespace_total' => $filters->narrowed() ? null : $all_keys, // the progress of reading the top level
+            ];
         }
 
         $keys = Helpers::sortBeforePaginate($this->getAllKeys(isset($_GET['export_btn'])), ['link_title' => true]);

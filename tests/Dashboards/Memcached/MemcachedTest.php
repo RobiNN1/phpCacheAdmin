@@ -1006,6 +1006,42 @@ final class MemcachedTest extends TestCase {
      * @throws MemcachedException
      * @throws ReflectionException
      */
+    public function testNamespaceView(): void {
+        $this->skipBelowMemcached('1.5.19', 'Namespace view');
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->memcached->set('pu-ns:user:'.$i, 'x');
+        }
+
+        $this->memcached->set('pu-ns:cache:page:1', str_repeat('x', 3000));
+        $this->memcached->set('pu-ns:config', 'x');
+
+        // A metadump has no cursor, one request reads the whole level.
+        $data = $this->dashboard->namespaceStep('pu-ns', 500);
+        $namespaces = array_column($data['namespaces'], null, 'name');
+
+        $this->assertSame('0', $data['cursor']);
+        $this->assertSame(4, $namespaces['user']['count']);
+        $this->assertFalse($namespaces['user']['nested']);
+        $this->assertTrue($namespaces['cache']['nested']);
+        $this->assertGreaterThan(3000, $namespaces['cache']['size']);
+        $this->assertSame([['pu-ns:config', $data['direct']['size']]], $data['keys']);
+
+        $_GET = ['minsize' => '1000'];
+        $this->assertSame(['cache'], array_column($this->dashboard->namespaceStep('pu-ns', 500)['namespaces'], 'name'));
+
+        $_GET = [];
+        $this->assertSame(['cursor' => '0', 'deleted' => 4], $this->callPrivate($this->dashboard, 'deleteNamespaceStep', 'pu-ns:user'));
+        $this->assertFalse($this->memcached->exists('pu-ns:user:0'));
+        $this->assertTrue($this->memcached->exists('pu-ns:config'));
+
+        $this->memcached->flush();
+    }
+
+    /**
+     * @throws MemcachedException
+     * @throws ReflectionException
+     */
     public function testDeleteMatchingKeys(): void {
         $this->skipBelowMemcached('1.5.19', 'Key filters');
 

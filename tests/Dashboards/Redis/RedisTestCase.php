@@ -2503,6 +2503,137 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
+     * Read a namespace level the way the browser does, request after request until the cursor is '0'.
+     *
+     * @return array{namespaces: array<string, array<string, mixed>>, direct: int, keys: array<int, string>, requests: int}
+     */
+    private function readNamespace(string $prefix): array {
+        $level = ['namespaces' => [], 'direct' => 0, 'keys' => [], 'requests' => 0];
+        $cursor = '0';
+
+        do {
+            $data = $this->dashboard->namespaceStep($prefix, $cursor, 500);
+            $cursor = $data['cursor'];
+            $level['requests']++;
+            $level['direct'] += $data['direct']['count'];
+            array_push($level['keys'], ...array_column($data['keys'], 0));
+
+            foreach ($data['namespaces'] as $namespace) {
+                $known = $level['namespaces'][$namespace['name']] ?? ['count' => 0, 'nested' => false];
+                $level['namespaces'][$namespace['name']] = ['count' => $known['count'] + $namespace['count'], 'nested' => $known['nested'] || $namespace['nested']];
+            }
+        } while ($cursor !== '0');
+
+        ksort($level['namespaces']);
+        sort($level['keys']);
+
+        return $level;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testNamespaceView(): void {
+        for ($i = 0; $i < 6; $i++) {
+            $this->redis->set('pu-ns:user:'.$i, 'x');
+        }
+
+        $this->redis->set('pu-ns:cache:page:1', str_repeat('x', 100));
+        $this->redis->rpush('pu-ns:queue', 'a');
+        $this->redis->set('pu-ns:config', 'x');
+
+        $expected = [
+            'cache' => ['count' => 1, 'nested' => true],
+            'user'  => ['count' => 6, 'nested' => false],
+        ];
+
+        $level = $this->readNamespace('pu-ns');
+        $this->assertSame($expected, $level['namespaces']);
+        $this->assertSame(['pu-ns:config', 'pu-ns:queue'], $level['keys']);
+
+        // With SCAN, in requests of two keys, the sums are the same.
+        putenv('PCA_REDISOPTIONS_SCANSIZE=1000');
+        Config::reset();
+        (new ReflectionProperty($this->dashboard, 'namespace_batch'))->setValue($this->dashboard, 2);
+
+        try {
+            $level = $this->readNamespace('pu-ns');
+            $this->assertSame($expected, $level['namespaces']);
+            $this->assertSame(2, $level['direct']);
+            $this->assertGreaterThan(1, $level['requests']);
+
+            // The search and the filters apply on every level.
+            $_GET = ['type' => 'list'];
+            $this->assertSame(['pu-ns:queue'], $this->readNamespace('pu-ns')['keys']);
+            $this->assertSame([], $this->readNamespace('pu-ns')['namespaces']);
+
+            $_GET = ['s' => '*user:[0-2]']; // a glob is the whole pattern, like in the table view
+            $this->assertSame(['user' => ['count' => 3, 'nested' => false]], $this->readNamespace('pu-ns')['namespaces']);
+
+            // Deleting takes the same keys, the other namespaces stay.
+            $_GET = [];
+            $deleted = 0;
+            $cursor = '0';
+
+            do {
+                $step = $this->callPrivate($this->dashboard, 'deleteNamespaceStep', 'pu-ns:user', $cursor);
+                $cursor = $step['cursor'];
+                $deleted += $step['deleted'];
+            } while ($cursor !== '0');
+
+            $this->assertSame(6, $deleted);
+            $this->assertSame(0, $this->redis->exists('pu-ns:user:0'));
+            $this->assertSame(1, $this->redis->exists('pu-ns:cache:page:1'));
+            $this->assertSame(['cache'], array_keys($this->readNamespace('pu-ns')['namespaces']));
+        } finally {
+            putenv('PCA_REDISOPTIONS_SCANSIZE');
+            Config::reset();
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testMemoryUsage(): void {
+        $this->redis->set('pu-mem:small', 'x');
+        $this->redis->set('pu-mem:big', str_repeat('x', 5000));
+
+        $sizes = $this->redis->memoryUsage(['pu-mem:small', 'pu-mem:gone', 'pu-mem:big']);
+
+        // A removed key is left out, the others keep their order.
+        $this->assertSame(['pu-mem:small', 'pu-mem:big'], array_keys($sizes));
+        $this->assertGreaterThan($sizes['pu-mem:small'], $sizes['pu-mem:big']);
+        $this->assertSame($this->redis->pipelineKeys(['pu-mem:big'])['pu-mem:big']['size'], $sizes['pu-mem:big']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testClusterScanCursor(): void {
+        $this->assertSame([0, '0'], $this->callPrivate($this->redis, 'splitClusterCursor', '0'));
+        $this->assertSame([2, '1536'], $this->callPrivate($this->redis, 'splitClusterCursor', '2:1536'));
+
+        $this->assertSame('1:77', $this->callPrivate($this->redis, 'clusterCursor', 1, '77', 3));
+        $this->assertSame('2:0', $this->callPrivate($this->redis, 'clusterCursor', 1, '0', 3)); // the next master
+        $this->assertSame('0', $this->callPrivate($this->redis, 'clusterCursor', 2, '0', 3)); // all done
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testNamespaceViewSkipsTheKeyList(): void {
+        $_GET = ['view' => 'namespaces', 'tab' => 'keys'];
+        $data = $this->callPrivate($this->dashboard, 'keysTab');
+
+        $this->assertSame([], $data['keys']);
+        $this->assertNull($data['key_filters']['matching']);
+        $this->assertSame($data['all_keys'], $data['namespace_total']);
+
+        $_GET['s'] = 'pu-';
+        $this->assertNull($this->callPrivate($this->dashboard, 'keysTab')['namespace_total']);
+    }
+
+    /**
      * @throws Exception
      */
     public function testBinaryValueCannotBeEdited(): void {

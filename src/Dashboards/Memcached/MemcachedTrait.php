@@ -14,6 +14,7 @@ use RobiNN\Pca\Csrf;
 use RobiNN\Pca\Format;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
+use RobiNN\Pca\KeyNamespaces;
 use RobiNN\Pca\Paginator;
 
 trait MemcachedTrait {
@@ -138,6 +139,17 @@ trait MemcachedTrait {
             } else {
                 Helpers::alert('Invalid CSRF token.', 'error');
             }
+        }
+
+        if (KeyNamespaces::shown()) {
+            $this->template->addGlobal('search_value', $this->keyFilters()->values['s']);
+            KeyNamespaces::alertInvalidSearch($this->keyFilters());
+
+            return [
+                    'keys'      => [],
+                    'all_keys'  => $this->memcached->getServerStats()['curr_items'],
+                    'paginator' => '',
+                ] + $this->keyFiltersData(null);
         }
 
         $raw_key_lines = $this->getAllKeys();

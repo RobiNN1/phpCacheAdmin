@@ -27,10 +27,7 @@ const TOKEN = '';
 
 const MIN_TOKEN_LENGTH = 32;
 
-/*
- * Raised only when the response changes in a way the dashboard has to know about.
- */
-const PROTOCOL = 1;
+const PROTOCOL = '1.1';
 
 function token(): string {
     $env = getenv('PCA_REMOTE_TOKEN');
@@ -96,9 +93,11 @@ function blacklist(string $filename): array {
 }
 
 /**
+ * @param array<string, mixed> $query 'keys', 'fields=sizes' (only key => size) and 'prefix'.
+ *
  * @return array<string, mixed>
  */
-function apcu(bool $keys): array {
+function apcu(array $query): array {
     if (!extension_loaded('apcu')) {
         return ['loaded' => false];
     }
@@ -113,13 +112,28 @@ function apcu(bool $keys): array {
         'ini'        => array_map(static fn (array $ini): mixed => $ini['local_value'], (array) ini_get_all('apcu')),
     ];
 
-    if ($keys && $enabled) {
-        // The values stay here, only what the key list shows.
-        $fields = APC_ITER_KEY | APC_ITER_TTL | APC_ITER_MEM_SIZE | APC_ITER_NUM_HITS | APC_ITER_ATIME | APC_ITER_CTIME;
-
-        // The default chunk of 100 entries locks the cache and copies the entries much more often.
-        $data['keys'] = iterator_to_array(new APCUIterator(null, $fields, 1000, APC_LIST_ACTIVE), false);
+    if (!isset($query['keys']) || !$enabled) {
+        return $data;
     }
+
+    $prefix = is_string($query['prefix'] ?? null) ? $query['prefix'] : '';
+    $pattern = $prefix !== '' ? '/^'.preg_quote($prefix, '/').'/' : null;
+
+    if (($query['fields'] ?? null) === 'sizes') {
+        $data['key_sizes'] = [];
+
+        foreach (new APCUIterator($pattern, APC_ITER_KEY | APC_ITER_MEM_SIZE, 1000, APC_LIST_ACTIVE) as $item) {
+            $data['key_sizes'][$item['key']] = $item['mem_size'];
+        }
+
+        return $data;
+    }
+
+    // The values stay here, only what the key list shows.
+    $fields = APC_ITER_KEY | APC_ITER_TTL | APC_ITER_MEM_SIZE | APC_ITER_NUM_HITS | APC_ITER_ATIME | APC_ITER_CTIME;
+
+    // The default chunk of 100 entries locks the cache and copies the entries much more often.
+    $data['keys'] = iterator_to_array(new APCUIterator($pattern, $fields, 1000, APC_LIST_ACTIVE), false);
 
     return $data;
 }
@@ -148,7 +162,7 @@ function realpathCache(): array {
 function section(string $section, array $query): ?array {
     return match ($section) {
         'opcache' => opcache(isset($query['scripts'])),
-        'apcu' => apcu(isset($query['keys'])),
+        'apcu' => apcu($query),
         'realpath' => realpathCache(),
         default => null,
     };

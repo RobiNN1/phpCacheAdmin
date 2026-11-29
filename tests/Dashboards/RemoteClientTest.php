@@ -92,6 +92,11 @@ final class RemoteClientTest extends TestCase {
 
         $this->assertSame(RemoteClient::PROTOCOL, $data['protocol']);
         $this->assertArrayHasKey('entries', $data);
+        $this->assertSame('PHP '.PHP_VERSION.', protocol '.RemoteClient::PROTOCOL, RemoteClient::summary($data));
+    }
+
+    public function testSummaryOfAnOlderMinor(): void {
+        $this->assertSame('PHP 8.2.0, protocol 1 (update pca-remote.php to '.RemoteClient::PROTOCOL.')', RemoteClient::summary(['php' => '8.2.0', 'protocol' => 1]));
     }
 
     /**

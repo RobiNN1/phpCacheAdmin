@@ -14,6 +14,7 @@ use RobiNN\Pca\Dashboards\DashboardInterface;
 use RobiNN\Pca\Dashboards\RemoteServersTrait;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
+use RobiNN\Pca\KeyNamespaces;
 use RobiNN\Pca\Template;
 
 class APCuDashboard implements DashboardInterface {
@@ -60,6 +61,29 @@ class APCuDashboard implements DashboardInterface {
             }
 
             return Helpers::getPanelsJson($this->getPanelsData());
+        }
+
+        // Before the check below, ajax() gets the view=namespaces of the page URL.
+        if (isset($_GET['namespaces'])) {
+            $prefix = (string) Http::get('namespaces', '', true);
+
+            try {
+                $this->loadRemote('apcu', ['keys'], $this->namespaceRemoteParams($prefix));
+            } catch (DashboardException $e) {
+                return KeyNamespaces::error($e->getMessage());
+            }
+
+            $keys_limit = min(KeyNamespaces::KEYS_LIMIT, max(0, Http::get('nskeys', KeyNamespaces::KEYS_LIMIT)));
+
+            return KeyNamespaces::json($this->namespaceStep($prefix, $keys_limit));
+        }
+
+        if (isset($_GET['deletenamespace'])) {
+            if ($this->isRemote()) {
+                return KeyNamespaces::error('A remote server can only be monitored.');
+            }
+
+            return KeyNamespaces::delete(fn (string $namespace): array => $this->deleteNamespaceStep($namespace));
         }
 
         // pca-remote.php never returns the values.

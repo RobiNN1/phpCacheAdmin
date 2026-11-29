@@ -257,8 +257,8 @@ trait MemcachedAnalysis {
         ];
 
         return [
-            'summary'    => $summary,
-            'tiles'      => $this->summaryTiles($summary),
+            'summary'          => $summary,
+            'tiles'            => $this->summaryTiles($summary),
             'namespaces'       => $this->topGroups($namespaces, 'memory', $total_memory, $this->top_items),
             'namespaces_count' => $this->topGroups($namespaces, 'count', $analyzed, $this->top_items),
             'expiry'           => $this->distribution(['No expiry' => $no_expiry['count']] + $expiry, $analyzed),

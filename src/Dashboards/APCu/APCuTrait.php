@@ -13,6 +13,7 @@ use RobiNN\Pca\Config;
 use RobiNN\Pca\Csrf;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
+use RobiNN\Pca\KeyNamespaces;
 use RobiNN\Pca\Paginator;
 
 trait APCuTrait {
@@ -49,7 +50,14 @@ trait APCuTrait {
      * @return array<int, string>
      */
     private function keysFlag(): array {
-        return in_array($this->currentTab(), ['keys', 'analysis'], true) ? ['keys'] : [];
+        $tab = $this->currentTab();
+
+        // The namespace view loads the keys by itself.
+        if ($tab === 'keys' && KeyNamespaces::shown()) {
+            return [];
+        }
+
+        return in_array($tab, ['keys', 'analysis'], true) ? ['keys'] : [];
     }
 
     /**
@@ -149,6 +157,20 @@ trait APCuTrait {
             } else {
                 Helpers::alert('Invalid CSRF token.', 'error');
             }
+        }
+
+        if (KeyNamespaces::shown()) {
+            $filters = $this->keyFilters();
+            $this->template->addGlobal('search_value', $filters->values['s']);
+            KeyNamespaces::alertInvalidSearch($filters);
+
+            return [
+                'keys'        => [],
+                'all_keys'    => (int) ($this->cacheInfo()['num_entries'] ?? 0),
+                'paginator'   => '',
+                'is_remote'   => $this->isRemote(),
+                'key_filters' => $filters->view(null, ['nf' => 'Never hit'], null),
+            ];
         }
 
         $keys = $this->getAllKeys();

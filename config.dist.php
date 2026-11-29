@@ -159,7 +159,7 @@ return [
     'timeformat' => 'd. m. Y H:i:s',
     'decimalsep' => ',',
     'thousandssep' => ' ',
-    'listview' => 'table', // table/tree - default key list view
+    'listview' => 'table', // table/tree/namespaces - default key list view, namespaces in Redis, Memcached and APCu
     'keymodal' => false, // Open the key view in a modal instead of a separate page - default false
     'sortthreshold' => 100_000, // Above this many keys a column sort only orders the page on screen, sorting them all would need too much memory. 0 disables the limit - default 100_000
     'panelrefresh' => 30, // In seconds, refresh interval for panels - default 30

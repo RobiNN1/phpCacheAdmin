@@ -1571,16 +1571,349 @@ class SettingsForm {
     }
 }
 
-/**
- * Bootstrap
- */
 new ThemeSwitcher();
+
+/**
+ * Namespace view: the keys grouped by prefix, one level at a time.
+ */
+class NamespaceView {
+    constructor(element) {
+        this.element = element;
+        this.separator = element.dataset.separator;
+        this.per_page = Math.max(1, parseInt(element.dataset.perPage, 10) || 50);
+        this.keys_limit = parseInt(element.dataset.keysLimit, 10) || 0;
+        this.total = element.dataset.total === '' ? null : parseInt(element.dataset.total, 10);
+        this.summary = element.querySelector('.ns-summary');
+        this.expand_button = element.querySelector('.ns-expand-all');
+        this.expanded = false;
+        this.levels = new WeakMap();
+        this.queue = Promise.resolve(); // one scan at a time
+
+        element.addEventListener('click', e => this.#click(e));
+        this.#load(element.querySelector('.ns-level'));
+    }
+
+    #click(e) {
+        const toggle = e.target.closest('.ns-toggle');
+        if (toggle) {
+            this.#toggle(toggle.closest('.ns-item'));
+            return;
+        }
+
+        const page = e.target.closest('.ns-page');
+        if (page) {
+            const container = page.closest('.ns-level');
+            const level = this.levels.get(container);
+            level.page += parseInt(page.dataset.step, 10);
+            this.#render(container, level);
+            return;
+        }
+
+        const remove = e.target.closest('.ns-delete');
+        if (remove) {
+            this.#delete(remove.closest('.ns-item'));
+            return;
+        }
+
+        if (e.target.closest('.ns-expand-all')) {
+            this.#toggle_all();
+        }
+    }
+
+    #clone(id) {
+        return document.getElementById(id).content.firstElementChild.cloneNode(true);
+    }
+
+    #message(level, text, error = false) {
+        const message = this.#clone('ns-message');
+        message.textContent = text;
+        message.style.paddingLeft = this.#indent(level, '1.5rem');
+        message.classList.toggle('text-red-500', error);
+        return message;
+    }
+
+    #indent(level, extra = '0px') {
+        return `calc(${level.depth * 1.25}rem + ${extra})`;
+    }
+
+    #path(level, name) {
+        return level.prefix === '' ? name : level.prefix + this.separator + name;
+    }
+
+    #table_url(prefix) {
+        const url = new URL(location.href);
+        url.searchParams.set('view', 'table');
+        url.searchParams.delete('p');
+
+        if (prefix === '') {
+            url.searchParams.delete('s');
+        } else {
+            url.searchParams.set('s', prefix + this.separator);
+            url.searchParams.set('match', 'prefix');
+        }
+
+        return url.href;
+    }
+
+    #toggle(item, show = null) {
+        const container = item.querySelector(':scope > .ns-level');
+        const button = item.querySelector('.ns-toggle');
+        const open = show ?? container.classList.contains('hidden');
+
+        container.classList.toggle('hidden', !open);
+        button.setAttribute('aria-expanded', String(open));
+        button.querySelector('svg').classList.toggle('-rotate-90', !open);
+
+        if (open && !this.levels.has(container)) {
+            this.#load(container);
+        }
+    }
+
+    #toggle_all() {
+        const items = [...this.element.querySelectorAll('.ns-item')].filter(item => item.offsetParent !== null);
+
+        this.expanded = !this.expanded;
+        items.forEach(item => this.#toggle(item, this.expanded));
+        this.expand_button.textContent = this.expanded ? 'Collapse all' : 'Expand all';
+    }
+
+    #load(container) {
+        const level = {
+            prefix: container.dataset.prefix,
+            depth: parseInt(container.dataset.depth, 10),
+            cursor: '0',
+            scanned: 0,
+            namespaces: new Map(),
+            direct: {count: 0, size: 0},
+            keys: [],
+            entries: [],
+            page: 1,
+        };
+
+        this.levels.set(container, level);
+        container.replaceChildren(this.#message(level, 'Waiting...'));
+        this.queue = this.queue.then(() => this.#read(container, level));
+    }
+
+    async #read(container, level) {
+        const total = level.prefix === '' && this.total !== null ? ` of ${number_format(this.total)}` : '';
+
+        do {
+            container.replaceChildren(this.#message(level, `Reading keys... ${number_format(level.scanned)}${total}`));
+
+            const params = new URLSearchParams({
+                namespaces: level.prefix,
+                nscursor: level.cursor,
+                nskeys: String(this.keys_limit - level.keys.length)
+            });
+            const request = await new Promise(resolve => ajax(params.toString(), resolve));
+            const data = ajax_ok(request) ? parse_json(request) : null;
+
+            if (!data || data.error) {
+                container.replaceChildren(this.#message(level, data?.error ?? 'Failed to read the keys.', true));
+                this.levels.delete(container);
+                return;
+            }
+
+            this.#add_batch(level, data);
+        } while (level.cursor !== '0');
+
+        const by_size = (a, b) => b.size - a.size;
+        level.entries = [...[...level.namespaces.values()].sort(by_size), ...level.keys.sort(by_size)];
+        level.namespaces = null;
+
+        this.#render(container, level);
+
+        const first = level.prefix === '' ? container.querySelector(':scope > .ns-item') : null;
+
+        if (first) {
+            this.#toggle(first, true);
+        }
+    }
+
+    #add_batch(level, data) {
+        level.cursor = String(data.cursor);
+        level.scanned += data.scanned;
+        level.direct.count += data.direct.count;
+        level.direct.size += data.direct.size;
+
+        for (const [key, size] of data.keys.slice(0, this.keys_limit - level.keys.length)) {
+            level.keys.push({key, size});
+        }
+
+        for (const namespace of data.namespaces) {
+            const known = level.namespaces.get(namespace.name);
+
+            if (known) {
+                known.count += namespace.count;
+                known.size += namespace.size;
+                known.nested ||= namespace.nested;
+            } else {
+                level.namespaces.set(namespace.name, {...namespace});
+            }
+        }
+    }
+
+    #render(container, level) {
+        const total_size = level.entries.reduce((sum, entry) => sum + (entry.key === undefined ? entry.size : 0), level.direct.size);
+        const pages = Math.max(1, Math.ceil(level.entries.length / this.per_page));
+        const nodes = [];
+
+        level.page = Math.min(Math.max(1, level.page), pages);
+
+        for (const entry of level.entries.slice((level.page - 1) * this.per_page, level.page * this.per_page)) {
+            const row = entry.key === undefined ? this.#namespace_row(level, entry) : this.#key_row(level, entry);
+            const percent = total_size > 0 ? entry.size / total_size * 100 : 0;
+
+            row.querySelector('.ns-size').textContent = format_bytes(entry.size);
+            row.querySelector('.ns-bar').style.width = `${percent}%`;
+            row.querySelector('.ns-percent').textContent = `${number_format(percent, percent > 0 && percent < 10 ? 1 : 0)}%`;
+            nodes.push(row);
+        }
+
+        if (level.direct.count > level.keys.length) {
+            const more = this.#clone('ns-more');
+            more.querySelector('.ns-text').textContent = `${number_format(level.keys.length)} of ${number_format(level.direct.count)} keys of this level are listed.`;
+            more.querySelector('.ns-filter').href = this.#table_url(level.prefix);
+            more.style.paddingLeft = this.#indent(level, '1.5rem');
+            nodes.push(more);
+        }
+
+        if (pages > 1) {
+            const pager = this.#clone('ns-pager');
+            const first = (level.page - 1) * this.per_page + 1;
+            const last = Math.min(level.page * this.per_page, level.entries.length);
+
+            pager.querySelector('.ns-text').textContent = `${number_format(first)} - ${number_format(last)} of ${number_format(level.entries.length)}`;
+            pager.querySelector('[data-step="-1"]').disabled = level.page === 1;
+            pager.querySelector('[data-step="1"]').disabled = level.page === pages;
+            nodes.push(pager);
+        }
+
+        if (level.prefix === '') {
+            this.#summary(level, total_size);
+        }
+
+        if (nodes.length === 0) {
+            if (level.prefix === '') {
+                document.getElementById('table-no-keys')?.classList.remove('hidden');
+            } else {
+                nodes.push(this.#message(level, 'No keys.'));
+            }
+        }
+
+        container.replaceChildren(...nodes);
+    }
+
+    #namespace_row(level, namespace) {
+        const item = this.#clone('ns-namespace');
+        const path = this.#path(level, namespace.name);
+        const name = item.querySelector('.ns-name');
+        const children = item.querySelector('.ns-level');
+
+        item.dataset.path = path;
+        item.querySelector('.ns-toggle').style.paddingLeft = this.#indent(level);
+        name.textContent = namespace.name + this.separator;
+        name.title = `${path}${this.separator}*`;
+        item.querySelector('.ns-count').textContent = `${number_format(namespace.count)} ${namespace.count === 1 ? 'key' : 'keys'}`;
+        item.querySelector('.ns-filter').href = this.#table_url(path);
+        children.dataset.prefix = path;
+        children.dataset.depth = String(level.depth + 1);
+
+        return item;
+    }
+
+    #key_row(level, entry) {
+        const row = this.#clone('ns-key');
+        const link = row.querySelector('.ns-key');
+        const url = this.element.dataset.keyUrl;
+
+        // pca-remote.php has no key view
+        if (url) {
+            link.href = url.replace('__key__', encodeURIComponent(entry.key));
+        } else {
+            link.className = 'truncate text-gray-700 dark:text-gray-300';
+        }
+
+        link.textContent = level.prefix === '' ? entry.key : entry.key.slice(level.prefix.length + this.separator.length);
+        link.title = entry.key;
+        link.style.paddingLeft = this.#indent(level, '18px'); // in line with the namespace names, past their arrow
+
+        return row;
+    }
+
+    #summary(level, total_size) {
+        const namespaces = level.entries.filter(entry => entry.key === undefined);
+        const keys = namespaces.reduce((sum, namespace) => sum + namespace.count, level.direct.count);
+
+        this.summary.textContent = `${number_format(keys)} ${keys === 1 ? 'key' : 'keys'}, ${format_bytes(total_size)} in ${number_format(namespaces.length)} ${namespaces.length === 1 ? 'namespace' : 'namespaces'}`
+            + (level.direct.count > 0 ? ` and ${number_format(level.direct.count)} outside of any` : '');
+    }
+
+    async #delete(item) {
+        const container = item.parentElement;
+        const level = this.levels.get(container);
+        const entry = level.entries.find(candidate => candidate.key === undefined && this.#path(level, candidate.name) === item.dataset.path);
+        const noun = entry.count === 1 ? 'key' : 'keys';
+
+        if (!window.confirm(`Delete ${number_format(entry.count)} ${noun} in "${item.dataset.path}${this.separator}"? This cannot be undone.`)) {
+            return;
+        }
+
+        let cursor = '0';
+        let deleted = 0;
+        let data = null;
+
+        item.classList.add('opacity-50', 'pointer-events-none');
+
+        do {
+            const request = await new Promise(resolve => ajax('deletenamespace', resolve, {
+                namespace: item.dataset.path,
+                cursor,
+                deleted
+            }, false));
+            data = ajax_ok(request) ? parse_json(request) : null;
+
+            if (!data || data.error) {
+                set_alerts(data?.alert ?? request.response);
+                item.classList.remove('opacity-50', 'pointer-events-none');
+                return;
+            }
+
+            ({cursor, deleted} = data);
+        } while (cursor !== '0');
+
+        set_alerts(data.alert);
+        level.entries = level.entries.filter(candidate => candidate !== entry);
+        this.#render(container, level);
+        this.#subtract(container, entry);
+    }
+
+    // Updates the parent rows in place, so they stay open.
+    #subtract(container, removed) {
+        for (let item = container.closest('.ns-item'); item; item = item.parentElement.closest('.ns-item')) {
+            const parent = item.parentElement;
+            const level = this.levels.get(parent);
+            const entry = level.entries.find(candidate => candidate.key === undefined && this.#path(level, candidate.name) === item.dataset.path);
+
+            entry.count -= removed.count;
+            entry.size -= removed.size;
+            item.querySelector('.ns-count').textContent = `${number_format(entry.count)} ${entry.count === 1 ? 'key' : 'keys'}`;
+            item.querySelector('.ns-size').textContent = format_bytes(entry.size);
+
+            if (level.prefix === '') {
+                this.#summary(level, level.entries.reduce((sum, candidate) => sum + (candidate.key === undefined ? candidate.size : 0), level.direct.size));
+            }
+        }
+    }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     const treeview_element = document.querySelector('.treeview');
     const tree_view = treeview_element ? new TreeView(treeview_element) : null;
 
     new KeyList(tree_view);
+    document.querySelectorAll('.namespaceview').forEach(element => new NamespaceView(element));
 
     document.querySelectorAll('[data-tabs-overflow]').forEach(nav => new TabsOverflow(nav));
 

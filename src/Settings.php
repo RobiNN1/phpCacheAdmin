@@ -34,7 +34,7 @@ class Settings {
             'readonly'       => ['type' => 'bool', 'label' => 'Read-only', 'default' => false, 'section' => 'Access', 'help' => 'Block all destructive actions (deleting, editing, consoles, ...).'],
             'console'        => ['type' => 'bool', 'label' => 'Consoles', 'default' => true, 'section' => 'Access'],
             'keymodal'       => ['type' => 'bool', 'label' => 'Open keys in a modal', 'default' => false, 'section' => 'Keys'],
-            'listview'       => ['type' => 'select', 'label' => 'Key list view', 'default' => 'table', 'section' => 'Keys', 'options' => ['table' => 'Table', 'tree' => 'Tree']],
+            'listview'       => ['type' => 'select', 'label' => 'Key list view', 'default' => 'table', 'section' => 'Keys', 'options' => ['table' => 'Table', 'tree' => 'Tree', 'namespaces' => 'Namespaces']],
             'sortthreshold'  => ['type' => 'int', 'label' => 'Sort threshold', 'default' => 100_000, 'section' => 'Keys', 'min' => 0, 'help' => 'Above this many keys a column sort only orders the current page. 0 disables the limit.'],
             'timezone'       => ['type' => 'timezone', 'label' => 'Timezone', 'default' => '', 'section' => 'Formatting', 'placeholder' => 'Automatic'],
             'timeformat'     => ['type' => 'text', 'label' => 'Time format', 'default' => 'd. m. Y H:i:s', 'section' => 'Formatting', 'help' => 'PHP date() format.'],
@@ -463,9 +463,7 @@ class Settings {
      */
     private static function connect(string $list, array $server, array $dashboards): string {
         if ($list === 'remoteservers') {
-            $php = (new RemoteClient($server))->fetch('realpath')['php'] ?? null;
-
-            return 'Connected'.(is_scalar($php) ? ', PHP '.$php : '').'.';
+            return 'Connected, '.RemoteClient::summary((new RemoteClient($server))->fetch('realpath')).'.';
         }
 
         $dashboard = $dashboards[$list] ?? null;

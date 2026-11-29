@@ -14,7 +14,7 @@ class ReadonlyMode {
     /**
      * @var array<int, string>
      */
-    private const GET_ACTIONS = ['delete', 'deleteall', 'form'];
+    private const GET_ACTIONS = ['delete', 'deleteall', 'deletenamespace', 'form'];
 
     /**
      * Slowlog and latency reset/config and OPcache warmup are not blocked, they only touch diagnostics.

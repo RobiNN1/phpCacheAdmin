@@ -82,7 +82,7 @@ trait MemcachedConnections {
     /**
      * How many connections share a value, most common first.
      *
-     * @param array<int, array<string, mixed>>     $connections
+     * @param array<int, array<string, mixed>>       $connections
      * @param callable(array<string, mixed>): string $value
      *
      * @return array<string, int>

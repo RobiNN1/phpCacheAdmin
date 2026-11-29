@@ -427,6 +427,34 @@ final class APCuTest extends TestCase {
     /**
      * @throws ReflectionException
      */
+    public function testNamespaceView(): void {
+        for ($i = 0; $i < 3; $i++) {
+            apcu_store('pu-ns:user:'.$i, 'x');
+        }
+
+        apcu_store('pu-ns:cache:page:1', str_repeat('x', 3000));
+        apcu_store('pu-ns:config', 'x');
+
+        $data = $this->dashboard->namespaceStep('pu-ns', 500);
+        $namespaces = array_column($data['namespaces'], null, 'name');
+
+        $this->assertSame('0', $data['cursor']);
+        $this->assertSame(3, $namespaces['user']['count']);
+        $this->assertTrue($namespaces['cache']['nested']);
+        $this->assertSame(['pu-ns:config'], array_column($data['keys'], 0));
+
+        $_GET = ['minsize' => '1000'];
+        $this->assertSame(['cache'], array_column($this->dashboard->namespaceStep('pu-ns', 500)['namespaces'], 'name'));
+
+        $_GET = [];
+        $this->assertSame(['cursor' => '0', 'deleted' => 3], $this->callPrivate($this->dashboard, 'deleteNamespaceStep', 'pu-ns:user'));
+        $this->assertFalse(apcu_exists('pu-ns:user:0'));
+        $this->assertTrue(apcu_exists('pu-ns:config'));
+    }
+
+    /**
+     * @throws ReflectionException
+     */
     public function testDeleteMatchingKeys(): void {
         for ($i = 0; $i < 5; $i++) {
             apcu_store('pu-bulk:'.$i, 'x');

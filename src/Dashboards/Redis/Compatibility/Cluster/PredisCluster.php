@@ -191,24 +191,21 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
     /**
      * The type is not passed on, the keyspace iterator does not support it.
      *
-     * @return iterable<int, array<int, string>>
+     * @return iterable<string, array<int, string>>
      */
-    public function scanBatches(string $pattern, int $count, ?string $type = null): iterable {
-        foreach ($this->nodes as $node) {
-            $batch = [];
+    public function scanBatches(string $pattern, int $count, ?string $type = null, string $cursor = '0'): iterable {
+        $node_count = count($this->nodes);
+        [$first, $node_cursor] = $this->splitClusterCursor($cursor);
 
-            foreach (new Keyspace($node, $pattern, $count) as $item) {
-                $batch[] = (string) $item;
+        for ($index = $first; $index < $node_count; $index++) {
+            $node_cursor = $index === $first ? $node_cursor : '0';
 
-                if (count($batch) >= $count) {
-                    yield $batch;
-                    $batch = [];
-                }
-            }
+            do {
+                [$node_cursor, $keys] = $this->nodes[$index]->scan($node_cursor, ['MATCH' => $pattern, 'COUNT' => $count]);
+                $node_cursor = (string) $node_cursor;
 
-            if ($batch !== []) {
-                yield $batch;
-            }
+                yield $this->clusterCursor($index, $node_cursor, $node_count) => array_map(strval(...), (array) $keys);
+            } while ($node_cursor !== '0');
         }
     }
 
@@ -301,6 +298,15 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
 
     public function rawcommand(string $command, mixed ...$arguments): mixed {
         return $this->nodes[0]->executeRaw(func_get_args());
+    }
+
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, int>
+     */
+    public function memoryUsage(array $keys): array {
+        return array_map(static fn (array $info): int => (int) $info['size'], $this->pipelineKeys($keys));
     }
 
     /**

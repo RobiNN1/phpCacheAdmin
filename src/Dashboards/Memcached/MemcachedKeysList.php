@@ -11,6 +11,7 @@ namespace RobiNN\Pca\Dashboards\Memcached;
 use RobiNN\Pca\Format;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\KeyFilters;
+use RobiNN\Pca\KeyNamespaces;
 
 trait MemcachedKeysList {
     /**
@@ -30,11 +31,13 @@ trait MemcachedKeysList {
     /**
      * Template data of the filters panel, after getAllKeys() has run. Filters need a metadump (>= 1.5.19).
      *
+     * @param int|null $matching null in the namespace view, which counts the keys in the browser.
+     *
      * @return array<string, mixed>
      *
      * @throws MemcachedException
      */
-    private function keyFiltersData(int $matching): array {
+    private function keyFiltersData(?int $matching): array {
         if (version_compare($this->memcached->version(), '1.5.19', '<')) {
             return ['key_filters' => null];
         }
@@ -139,6 +142,61 @@ trait MemcachedKeysList {
         return $position === false ? null : (int) substr($line, $position + strlen($name) + 2, 20);
     }
 
+    private function lineKey(string $line): string {
+        $space = strpos($line, ' ');
+
+        return urldecode(substr($line, 4, ($space === false ? strlen($line) : $space) - 4));
+    }
+
+    /**
+     * Key => size inside the prefix, with the search and filters.
+     *
+     * @return array<int|string, int>
+     *
+     * @throws MemcachedException
+     */
+    private function namespaceKeys(string $prefix): array {
+        $start = $prefix === '' ? '' : $prefix.($this->servers[$this->current_server]['separator'] ?? ':');
+        $sizes = [];
+
+        foreach ($this->getAllKeys() as $line) {
+            $key = $this->lineKey($line);
+
+            if ($start === '' || str_starts_with($key, $start)) {
+                $sizes[$key] = $this->lineField($line, 'size') ?? 0;
+            }
+        }
+
+        return $sizes;
+    }
+
+    /**
+     * A metadump has no cursor, one request reads the whole level.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws MemcachedException
+     */
+    public function namespaceStep(string $prefix, int $keys_limit): array {
+        $sizes = $this->namespaceKeys($prefix);
+        $separator = (string) ($this->servers[$this->current_server]['separator'] ?? ':');
+
+        return ['cursor' => '0', 'scanned' => count($sizes)] + KeyNamespaces::group($sizes, $prefix, $separator, $keys_limit);
+    }
+
+    /**
+     * Deletes the keys of a namespace, with the search and filters of the view.
+     *
+     * @return array{cursor: string, deleted: int}
+     *
+     * @throws MemcachedException
+     */
+    private function deleteNamespaceStep(string $namespace): array {
+        $keys = array_map(strval(...), array_keys($this->namespaceKeys($namespace)));
+
+        return ['cursor' => '0', 'deleted' => $this->memcached->deleteMany($keys)];
+    }
+
     /**
      * Delete every key that matches the search and filters.
      *
@@ -155,10 +213,9 @@ trait MemcachedKeysList {
             return Helpers::alert($this->filter_error, 'error');
         }
 
-        $keys = (static function () use ($lines) {
+        $keys = (function () use ($lines) {
             foreach ($lines as $line) {
-                $space = strpos($line, ' ');
-                yield urldecode(substr($line, 4, ($space === false ? strlen($line) : $space) - 4));
+                yield $this->lineKey($line);
             }
         })();
 

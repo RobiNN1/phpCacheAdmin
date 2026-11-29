@@ -15,9 +15,9 @@ use JsonException;
  */
 class RemoteClient {
     /**
-     * The version of the response this client understands, PROTOCOL in pca-remote.php.
+     * PROTOCOL of pca-remote.php, only the major has to match.
      */
-    public const PROTOCOL = 1;
+    public const PROTOCOL = '1.1';
 
     /**
      * The extension each section needs on the remote server.
@@ -27,9 +27,9 @@ class RemoteClient {
     private const EXTENSIONS = ['opcache' => 'OPcache', 'apcu' => 'APCu'];
 
     /**
-     * One request per section and page, a response with more flags also answers the one with fewer.
+     * One request per section and page, a response with more flags also answers the one with fewer (same params only).
      *
-     * @var array<string, array{flags: array<int, string>, data: array<string, mixed>}>
+     * @var array<string, array{flags: array<int, string>, params: array<string, string>, data: array<string, mixed>}>
      */
     private array $cache = [];
 
@@ -50,22 +50,23 @@ class RemoteClient {
     /**
      * Make the request, the dashboards read the response with fetched().
      *
-     * @param array<int, string> $flags E.g. 'scripts' for OPcache, 'keys' for APCu.
+     * @param array<int, string>    $flags  E.g. 'scripts' for OPcache, 'keys' for APCu.
+     * @param array<string, string> $params E.g. 'fields' and 'prefix' of APCu, an older pca-remote.php ignores them.
      *
      * @return array<string, mixed>
      *
      * @throws DashboardException
      */
-    public function fetch(string $section, array $flags = []): array {
-        if (isset($this->cache[$section]) && array_diff($flags, $this->cache[$section]['flags']) === []) {
-            return $this->cache[$section]['data'];
+    public function fetch(string $section, array $flags = [], array $params = []): array {
+        $cached = $this->cache[$section] ?? null;
+
+        if ($cached !== null && $cached['params'] === $params && array_diff($flags, $cached['flags']) === []) {
+            return $cached['data'];
         }
 
-        $data = $this->decode($this->request($this->url($section, $flags)));
+        $data = $this->decode($this->request($this->url($section, $flags, $params)));
 
-        if (($data['protocol'] ?? null) !== self::PROTOCOL) {
-            throw new DashboardException('pca-remote.php on '.$this->name().' is a different version, update it there.');
-        }
+        $this->checkProtocol($data['protocol'] ?? null);
 
         if (($data['loaded'] ?? false) !== true) {
             throw new DashboardException('The '.(self::EXTENSIONS[$section] ?? $section).' extension is not loaded on '.$this->name().'.');
@@ -76,9 +77,46 @@ class RemoteClient {
             throw new DashboardException('APCu is not enabled on '.$this->name().' (apc.enabled).');
         }
 
-        $this->cache[$section] = ['flags' => $flags, 'data' => $data];
+        $this->cache[$section] = ['flags' => $flags, 'params' => $params, 'data' => $data];
 
         return $data;
+    }
+
+    /**
+     * PHP and protocol version for the connection test.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function summary(array $data): string {
+        $php = is_scalar($data['php'] ?? null) ? 'PHP '.$data['php'].', ' : '';
+        $protocol = (string) ($data['protocol'] ?? '');
+        $update = version_compare($protocol, self::PROTOCOL, '<') ? ' (update pca-remote.php to '.self::PROTOCOL.')' : '';
+
+        return $php.'protocol '.$protocol.$update;
+    }
+
+    /**
+     * An older pca-remote.php sends the integer 1.
+     *
+     * @throws DashboardException
+     */
+    private function checkProtocol(mixed $protocol): void {
+        $version = is_int($protocol) || is_string($protocol) ? (string) $protocol : '';
+
+        if (preg_match('~^(\d+)(?:\.\d+)?$~', $version, $match) !== 1) {
+            throw new DashboardException('The response from '.$this->name().' has no protocol version, update pca-remote.php there.');
+        }
+
+        $major = (int) $match[1];
+        $own = (int) self::PROTOCOL;
+
+        if ($major < $own) {
+            throw new DashboardException('pca-remote.php on '.$this->name().' is too old (protocol '.$version.'), update it there.');
+        }
+
+        if ($major > $own) {
+            throw new DashboardException('pca-remote.php on '.$this->name().' is newer (protocol '.$version.') than this phpCacheAdmin, update phpCacheAdmin.');
+        }
     }
 
     /**
@@ -91,18 +129,19 @@ class RemoteClient {
     }
 
     /**
-     * @param array<int, string> $flags
+     * @param array<int, string>    $flags
+     * @param array<string, string> $params
      *
      * @throws DashboardException
      */
-    private function url(string $section, array $flags): string {
+    private function url(string $section, array $flags, array $params): string {
         $url = (string) ($this->server['url'] ?? '');
 
         if (!in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
             throw new DashboardException('The URL of '.$this->name().' has to start with http:// or https://.');
         }
 
-        $query = http_build_query(['section' => $section] + array_fill_keys($flags, 1));
+        $query = http_build_query(['section' => $section] + array_fill_keys($flags, 1) + $params);
 
         return $url.(str_contains($url, '?') ? '&' : '?').$query;
     }

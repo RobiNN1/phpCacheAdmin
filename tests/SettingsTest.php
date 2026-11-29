@@ -62,7 +62,7 @@ final class SettingsTest extends TestCase {
         }
 
         Config::reset();
-        $_POST = [];
+        Request::post([]);
         unset($_SESSION['csrf_token']);
 
         foreach ((array) glob($this->dir.'/{,.}*', GLOB_BRACE) as $file) {
@@ -159,7 +159,7 @@ final class SettingsTest extends TestCase {
      * @throws JsonException
      */
     private function handle(array $input): array {
-        $_POST['settings'] = json_encode($input, JSON_THROW_ON_ERROR);
+        Request::setPost('settings', json_encode($input, JSON_THROW_ON_ERROR));
 
         return (array) json_decode(Settings::handle(), true, 512, JSON_THROW_ON_ERROR);
     }
@@ -338,7 +338,7 @@ final class SettingsTest extends TestCase {
      * @throws JsonException
      */
     public function testInvalidCsrfToken(): void {
-        $_POST['csrf_token'] = 'wrong';
+        Request::setPost('csrf_token', 'wrong');
 
         $this->assertSame(['errors' => ['Invalid CSRF token.']], $this->handle([]));
     }
@@ -410,14 +410,14 @@ final class SettingsTest extends TestCase {
      * @throws JsonException
      */
     private function testConnection(string $list, array $server): array {
-        $_GET['test'] = '';
-        $_POST['settings'] = json_encode(['list' => $list, 'server' => $server], JSON_THROW_ON_ERROR);
+        Request::setGet('test', '');
+        Request::setPost('settings', json_encode(['list' => $list, 'server' => $server], JSON_THROW_ON_ERROR));
         $template = new Template();
 
         try {
             $response = Settings::handle(['redis' => new RedisDashboard($template), 'memcached' => new MemcachedDashboard($template)]);
         } finally {
-            unset($_GET['test']);
+            Request::unsetGet('test');
         }
 
         return (array) json_decode($response, true, 512, JSON_THROW_ON_ERROR);

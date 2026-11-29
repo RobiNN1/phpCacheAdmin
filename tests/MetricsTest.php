@@ -58,7 +58,7 @@ final class MetricsTest extends TestCase {
     }
 
     protected function tearDown(): void {
-        unset($_POST['filter'], $_POST['live'], $_POST['since']);
+        Request::unsetPost('filter', 'live', 'since');
         putenv('PCA_METRICSMAXAGE');
         Config::reset();
         @unlink($this->db_file);
@@ -129,7 +129,7 @@ final class MetricsTest extends TestCase {
 
         $this->metrics->db()->commit();
 
-        $_POST['filter'] = '1w';
+        Request::setPost('filter', '1w');
         $data = $this->collect();
 
         $this->assertGreaterThan(390, count($data));
@@ -164,7 +164,7 @@ final class MetricsTest extends TestCase {
         $stmt->execute([$inside]);
         $stmt->execute([$outside]);
 
-        $_POST['filter'] = $filter;
+        Request::setPost('filter', $filter);
         $timestamps = array_column($this->collect(), 'unix_timestamp');
 
         $this->assertContains($inside, $timestamps);
@@ -178,7 +178,7 @@ final class MetricsTest extends TestCase {
         $this->collect();
         $this->metrics->db()->exec('UPDATE metrics SET timestamp = timestamp - 5');
 
-        $_POST['live'] = '1';
+        Request::setPost('live', '1');
         $this->collect();
 
         $this->assertSame(2, (int) $this->metrics->db()->query('SELECT COUNT(*) FROM metrics')->fetchColumn());
@@ -193,8 +193,8 @@ final class MetricsTest extends TestCase {
         $stmt->execute([$now - 300]);
         $stmt->execute([$now - 200]);
 
-        $_POST['live'] = '1';
-        $_POST['since'] = (string) ($now - 250);
+        Request::setPost('live', '1');
+        Request::setPost('since', (string) ($now - 250));
         $timestamps = array_column($this->collect(), 'unix_timestamp');
 
         $this->assertNotContains($now - 300, $timestamps);
@@ -212,10 +212,10 @@ final class MetricsTest extends TestCase {
             $stmt->execute([$t]);
         }
 
-        $_POST['filter'] = '1d';
-        $_POST['live'] = '1';
+        Request::setPost('filter', '1d');
+        Request::setPost('live', '1');
         // The samples are only newer than this by a second, so the clock must not move between the two.
-        $_POST['since'] = (string) ($now - 11);
+        Request::setPost('since', (string) ($now - 11));
 
         $this->assertCount(6, $this->collect());
     }
@@ -228,8 +228,8 @@ final class MetricsTest extends TestCase {
         $stmt = $this->metrics->db()->prepare('INSERT INTO metrics (timestamp, value) VALUES (?, 42)');
         $stmt->execute([$now - 300]);
 
-        $_POST['live'] = '1';
-        $_POST['since'] = '0'; // nothing on the chart yet
+        Request::setPost('live', '1');
+        Request::setPost('since', '0'); // nothing on the chart yet
 
         $this->assertContains($now - 300, array_column($this->collect(), 'unix_timestamp'));
     }
@@ -277,7 +277,7 @@ final class MetricsTest extends TestCase {
         $old = time() - (31 * 86400);
         $this->seed($old);
 
-        $_POST['live'] = '1';
+        Request::setPost('live', '1');
         $this->collect();
 
         $this->assertSame(1, $this->rows($old));
@@ -299,7 +299,7 @@ final class MetricsTest extends TestCase {
      */
     #[DataProvider('bucketProvider')]
     public function testBucketSizeOfTheRange(string $filter, int $bucket): void {
-        $_POST['filter'] = $filter;
+        Request::setPost('filter', $filter);
 
         $this->assertSame($bucket, $this->metrics->bucket());
     }

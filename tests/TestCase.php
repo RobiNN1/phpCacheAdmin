@@ -39,7 +39,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase {
         $keys_b64 = is_array($keys) ? array_map(base64_encode(...), $keys) : base64_encode($keys);
 
         try {
-            $_POST['delete'] = json_encode($keys_b64, JSON_THROW_ON_ERROR);
+            Request::setPost('delete', json_encode($keys_b64, JSON_THROW_ON_ERROR));
         } catch (JsonException) {
             //
         }
@@ -56,7 +56,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase {
         }
 
         $_SESSION['csrf_token'] = 'pu-test-csrf';
-        $_POST['csrf_token'] = $valid ? 'pu-test-csrf' : 'invalid-token';
+        Request::setPost('csrf_token', $valid ? 'pu-test-csrf' : 'invalid-token');
     }
 
     /**

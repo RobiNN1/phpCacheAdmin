@@ -14,7 +14,7 @@ use RobiNN\Pca\KeyNamespaces;
 
 final class KeyNamespacesTest extends TestCase {
     protected function tearDown(): void {
-        $_GET = [];
+        Request::get([]);
         Config::reset();
     }
 
@@ -77,7 +77,7 @@ final class KeyNamespacesTest extends TestCase {
         $this->assertTrue(KeyNamespaces::shown());
 
         // The export still needs the keys.
-        $_GET['export_btn'] = '1';
+        Request::setGet('export_btn', '1');
         $this->assertFalse(KeyNamespaces::shown());
     }
 }

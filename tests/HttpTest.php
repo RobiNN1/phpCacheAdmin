@@ -40,69 +40,69 @@ final class HttpTest extends TestCase {
     }
 
     public function testGetString(): void {
-        $_GET['test-string'] = 'data';
+        Request::setGet('test-string', 'data');
         $this->assertSame('data', Http::get('test-string', ''));
 
-        $_GET['test-string-default'] = null;
+        Request::setGet('test-string-default', null);
         $this->assertSame('default', Http::get('test-string-default', 'default'));
 
-        $_GET['test-string-empty'] = '';
+        Request::setGet('test-string-empty', '');
         $this->assertSame('', Http::get('test-string-empty', ''));
     }
 
     public function testGetSanitizesSpecialChars(): void {
-        $_GET['test-special'] = 'a<b>&"c';
+        Request::setGet('test-special', 'a<b>&"c');
         $this->assertSame('a&lt;b&gt;&amp;&quot;c', Http::get('test-special', ''));
     }
 
     public function testGetRawKeepsSpecialChars(): void {
-        $_GET['test-raw'] = 'a<b>&"c';
+        Request::setGet('test-raw', 'a<b>&"c');
         $this->assertSame('a<b>&"c', Http::get('test-raw', '', true));
     }
 
     public function testGetWithArrayValueReturnsDefault(): void {
-        $_GET['test-array'] = ['a', 'b'];
+        Request::setGet('test-array', ['a', 'b']);
         $this->assertSame('default', Http::get('test-array', 'default'));
         $this->assertSame(8, Http::get('test-array', 8));
         $this->assertSame('default', Http::get('test-array', 'default', true));
     }
 
     public function testGetInt(): void {
-        $_GET['test-int'] = 4646;
+        Request::setGet('test-int', 4646);
         $this->assertSame(4646, Http::get('test-int', 0));
 
-        $_GET['test-int-default'] = null;
+        Request::setGet('test-int-default', null);
         $this->assertSame(8888, Http::get('test-int-default', 8888));
 
-        $_GET['test-int-empty'] = '';
+        Request::setGet('test-int-empty', '');
         $this->assertSame(0, Http::get('test-int-empty', 0));
     }
 
     public function testPostString(): void {
-        $_POST['test-string'] = 'data';
+        Request::setPost('test-string', 'data');
         $this->assertSame('data', Http::post('test-string', ''));
 
-        $_POST['test-string-default'] = null;
+        Request::setPost('test-string-default', null);
         $this->assertSame('default', Http::post('test-string-default', 'default'));
 
-        $_POST['test-string-empty'] = '';
+        Request::setPost('test-string-empty', '');
         $this->assertSame('', Http::post('test-string-empty', ''));
     }
 
     public function testPostWithArrayValueReturnsDefault(): void {
-        $_POST['test-array'] = ['a', 'b'];
+        Request::setPost('test-array', ['a', 'b']);
         $this->assertSame('default', Http::post('test-array', 'default'));
         $this->assertSame(8, Http::post('test-array', 8));
     }
 
     public function testPostInt(): void {
-        $_POST['test-int'] = 4646;
+        Request::setPost('test-int', 4646);
         $this->assertSame(4646, Http::post('test-int', 0));
 
-        $_POST['test-int-default'] = null;
+        Request::setPost('test-int-default', null);
         $this->assertSame(8888, Http::post('test-int-default', 8888));
 
-        $_POST['test-int-empty'] = '';
+        Request::setPost('test-int-empty', '');
         $this->assertSame(0, Http::post('test-int-empty', 0));
     }
 

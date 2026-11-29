@@ -25,8 +25,8 @@ final class AuditLogTest extends TestCase {
     }
 
     protected function tearDown(): void {
-        $_GET = [];
-        $_POST = [];
+        Request::get([]);
+        Request::post([]);
         putenv('PCA_AUDITLOG');
         Config::reset();
         @unlink($this->file);
@@ -108,7 +108,7 @@ final class AuditLogTest extends TestCase {
         Request::post(['namespace' => 'app', 'cursor' => '1:250']);
         $this->assertNull(AuditLog::action());
 
-        $_POST['cursor'] = '0';
+        Request::setPost('cursor', '0');
         $this->assertSame(['action' => 'deletenamespace', 'namespace' => 'app'], AuditLog::action());
     }
 

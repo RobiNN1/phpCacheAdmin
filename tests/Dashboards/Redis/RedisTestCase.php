@@ -90,9 +90,9 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     protected function tearDown(): void {
-        $_GET = [];
-        $_POST = [];
-        $_FILES = [];
+        Request::get([]);
+        Request::post([]);
+        Request::files([]);
         putenv('PCA_CONSOLE');
         putenv('PCA_REDISOPTIONS_BLOCKEDCOMMANDS');
         Config::reset();
@@ -138,8 +138,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testAjaxPanels(): void {
-        $_GET['db'] = 10;
-        $_GET['panels'] = '';
+        Request::setGet('db', 10);
+        Request::setGet('panels', '');
 
         $panels = $this->dashboard->ajax();
 
@@ -154,9 +154,9 @@ abstract class RedisTestCase extends TestCase {
         $key = 'pu-test-ajax-view';
         $this->redis->set($key, 'view-data');
 
-        $_GET['db'] = 10;
-        $_GET['view'] = 'key';
-        $_GET['key'] = $key;
+        Request::setGet('db', 10);
+        Request::setGet('view', 'key');
+        Request::setGet('key', $key);
 
         $rendered = $this->dashboard->ajax();
 
@@ -171,9 +171,9 @@ abstract class RedisTestCase extends TestCase {
         $key = 'pu-test-ajax';
         $this->redis->set($key, 'data');
 
-        $_GET['db'] = 10;
-        $_GET['delete'] = '';
-        $_POST['delete'] = json_encode(base64_encode($key), JSON_THROW_ON_ERROR);
+        Request::setGet('db', 10);
+        Request::setGet('delete', '');
+        Request::setPost('delete', json_encode(base64_encode($key), JSON_THROW_ON_ERROR));
         $this->setCsrfToken(false);
 
         $this->assertSame(Helpers::alert('Invalid CSRF token.', 'error'), $this->dashboard->ajax());
@@ -187,9 +187,9 @@ abstract class RedisTestCase extends TestCase {
         $key = 'pu-test-ajax';
         $this->redis->set($key, 'data');
 
-        $_GET['db'] = 10;
-        $_GET['delete'] = '';
-        $_POST['delete'] = json_encode(base64_encode($key), JSON_THROW_ON_ERROR);
+        Request::setGet('db', 10);
+        Request::setGet('delete', '');
+        Request::setPost('delete', json_encode(base64_encode($key), JSON_THROW_ON_ERROR));
         $this->setCsrfToken();
 
         $this->assertSame(
@@ -253,7 +253,7 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     private function saveData(array $post): void {
-        $_POST = array_merge(['encoder' => 'none', 'expire' => -1, 'old_value' => ''], $post);
+        Request::post(array_merge(['encoder' => 'none', 'expire' => -1, 'old_value' => ''], $post));
 
         Http::stopRedirect();
         $this->dashboard->saveKey();
@@ -448,9 +448,9 @@ abstract class RedisTestCase extends TestCase {
         $this->saveData(['rtype' => 'hash', 'key' => 'pu-test-subsearch-hash', 'hash_key' => 'banana', 'value' => 'yellowfruit']);
         $this->saveData(['rtype' => 'hash', 'key' => 'pu-test-subsearch-hash', 'hash_key' => 'carrot', 'value' => 'orangeveg']);
 
-        $_GET['db'] = 10;
-        $_GET['view'] = 'key';
-        $_GET['key'] = 'pu-test-subsearch-hash';
+        Request::setGet('db', 10);
+        Request::setGet('view', 'key');
+        Request::setGet('key', 'pu-test-subsearch-hash');
     }
 
     /**
@@ -468,7 +468,7 @@ abstract class RedisTestCase extends TestCase {
     public function testViewKeySubSearchMatchesSubKey(): void {
         $this->seedSubSearchHash();
 
-        $_GET['subsearch'] = 'banana';
+        Request::setGet('subsearch', 'banana');
         $rendered = $this->dashboard->ajax();
 
         $this->assertStringContainsString('yellowfruit', $rendered);
@@ -482,7 +482,7 @@ abstract class RedisTestCase extends TestCase {
     public function testViewKeySubSearchMatchesValue(): void {
         $this->seedSubSearchHash();
 
-        $_GET['subsearch'] = 'orangeveg';
+        Request::setGet('subsearch', 'orangeveg');
         $rendered = $this->dashboard->ajax();
 
         $this->assertStringContainsString('orangeveg', $rendered);
@@ -496,7 +496,7 @@ abstract class RedisTestCase extends TestCase {
     public function testViewKeySubSearchWithoutMatches(): void {
         $this->seedSubSearchHash();
 
-        $_GET['subsearch'] = 'zzzznomatch';
+        Request::setGet('subsearch', 'zzzznomatch');
 
         $this->assertStringContainsString('No items match your search.', $this->dashboard->ajax());
     }
@@ -605,9 +605,9 @@ abstract class RedisTestCase extends TestCase {
 
         $this->saveData(['rtype' => 'hash', 'key' => $key, 'hash_key' => 'field', 'value' => 'v', 'hash_expire' => 100]);
 
-        $_GET['db'] = 10;
-        $_GET['view'] = 'key';
-        $_GET['key'] = $key;
+        Request::setGet('db', 10);
+        Request::setGet('view', 'key');
+        Request::setGet('key', $key);
 
         $this->assertStringContainsString('1 minute 40 seconds', $this->dashboard->ajax());
     }
@@ -620,9 +620,9 @@ abstract class RedisTestCase extends TestCase {
 
         $this->saveData(['rtype' => 'hash', 'key' => $key, 'hash_key' => 'field', 'value' => 'twelve chars']);
 
-        $_GET['db'] = 10;
-        $_GET['view'] = 'key';
-        $_GET['key'] = $key;
+        Request::setGet('db', 10);
+        Request::setGet('view', 'key');
+        Request::setGet('key', $key);
 
         $html = $this->dashboard->ajax();
 
@@ -679,7 +679,7 @@ abstract class RedisTestCase extends TestCase {
         $this->saveData(['rtype' => 'stream', 'key' => $key, 'value' => json_encode(['field1' => 'v1'], JSON_THROW_ON_ERROR)]);
         $this->saveData(['rtype' => 'stream', 'key' => $key, 'value' => json_encode(['field3' => 'v3'], JSON_THROW_ON_ERROR)]);
 
-        $_GET['stream_id'] = array_key_last($this->redis->xRange($key, '-', '+'));
+        Request::setGet('stream_id', array_key_last($this->redis->xRange($key, '-', '+')));
         $this->saveData(['rtype' => 'stream', 'key' => $key, 'value' => json_encode(['field3' => 'edited'], JSON_THROW_ON_ERROR)]);
 
         $all_values = array_values($this->dashboard->getAllKeyValues('stream', $key));
@@ -924,7 +924,7 @@ abstract class RedisTestCase extends TestCase {
     public function testGetAllKeysTableView(): void {
         $this->redis->set('pu-test-table1', 'value1');
         $this->redis->set('pu-test-table2', 'value2');
-        $_GET['s'] = 'pu-test-table*';
+        Request::setGet('s', 'pu-test-table*');
 
         $result = $this->dashboard->getAllKeys();
 
@@ -960,7 +960,7 @@ abstract class RedisTestCase extends TestCase {
         $this->redis->set('pu-test-tree1:sub1', 'value1');
         $this->redis->set('pu-test-tree1:sub2', 'value2');
         $this->redis->set('pu-test-tree2', 'value3');
-        $_GET['s'] = 'pu-test-tree*';
+        Request::setGet('s', 'pu-test-tree*');
 
         $result = $this->dashboard->getAllKeys();
 
@@ -1344,10 +1344,10 @@ abstract class RedisTestCase extends TestCase {
         $this->redis->set('pu-keysizes', str_repeat('x', 3000));
 
         if (!self::$is_cluster) {
-            $_GET['db'] = 10; // the histogram is per database, so it has to be the one the key went into
+            Request::setGet('db', 10); // the histogram is per database, so it has to be the one the key went into
         }
 
-        $_GET['tab'] = 'analysis';
+        Request::setGet('tab', 'analysis');
         $rendered = $this->dashboard->dashboard();
 
         $this->assertStringContainsString('String sizes', $rendered);
@@ -1594,7 +1594,7 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testLatencyTab(): void {
-        $_GET['tab'] = 'latency';
+        Request::setGet('tab', 'latency');
 
         $rendered = $this->dashboard->dashboard();
 
@@ -1610,9 +1610,9 @@ abstract class RedisTestCase extends TestCase {
         $config_key = 'latency-monitor-threshold';
         $original_config_value = $this->redis->execConfig('GET', $config_key)[$config_key];
 
-        $_GET['tab'] = 'latency';
-        $_POST['save_latency'] = '';
-        $_POST['latency_threshold'] = 250;
+        Request::setGet('tab', 'latency');
+        Request::setPost('save_latency', '');
+        Request::setPost('latency_threshold', 250);
         $this->setCsrfToken();
         Http::stopRedirect();
 
@@ -1627,8 +1627,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testLatencyTabResetWithInvalidCsrf(): void {
-        $_GET['tab'] = 'latency';
-        $_POST['reset_latency'] = '';
+        Request::setGet('tab', 'latency');
+        Request::setPost('reset_latency', '');
         $this->setCsrfToken(false);
 
         $this->expectOutputRegex('/Invalid CSRF token/');
@@ -1766,7 +1766,7 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testClientsTab(): void {
-        $_GET['tab'] = 'clients';
+        Request::setGet('tab', 'clients');
 
         $this->assertStringContainsString('Connected clients', $this->dashboard->dashboard());
     }
@@ -1777,7 +1777,7 @@ abstract class RedisTestCase extends TestCase {
     public function testClientsTabMarksTheOwnConnection(): void {
         $this->skipBelowRedis('5.0', 'CLIENT ID');
 
-        $_GET['tab'] = 'clients';
+        Request::setGet('tab', 'clients');
 
         $this->assertStringContainsString('This dashboard', $this->dashboard->dashboard());
     }
@@ -1786,8 +1786,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testClientsTabKillWithInvalidCsrf(): void {
-        $_GET['tab'] = 'clients';
-        $_POST['kill_client'] = '1';
+        Request::setGet('tab', 'clients');
+        Request::setPost('kill_client', '1');
         $this->setCsrfToken(false);
 
         $this->expectOutputRegex('/Invalid CSRF token/');
@@ -1798,8 +1798,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testClientsTabKillUnknownClient(): void {
-        $_GET['tab'] = 'clients';
-        $_POST['kill_client'] = '999999999';
+        Request::setGet('tab', 'clients');
+        Request::setPost('kill_client', '999999999');
         $this->setCsrfToken();
 
         $this->expectOutputRegex('/no longer connected/');
@@ -1954,8 +1954,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testPubSubAjaxStats(): void {
-        $_GET['db'] = 10;
-        $_GET['pubsub'] = '';
+        Request::setGet('db', 10);
+        Request::setGet('pubsub', '');
         $this->setCsrfToken();
 
         $stats = $this->ajaxJson();
@@ -1968,9 +1968,9 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testPubSubAjaxSubscribeWithInvalidCsrf(): void {
-        $_GET['db'] = 10;
-        $_GET['pubsub'] = '';
-        $_GET['subscribe'] = '';
+        Request::setGet('db', 10);
+        Request::setGet('pubsub', '');
+        Request::setGet('subscribe', '');
         $this->setCsrfToken(false);
 
         $this->assertSame('Invalid CSRF token.', $this->ajaxJson()['error']);
@@ -1980,8 +1980,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testProfilerAjaxWithInvalidCsrf(): void {
-        $_GET['db'] = 10;
-        $_GET['profiler'] = '';
+        Request::setGet('db', 10);
+        Request::setGet('profiler', '');
         $this->setCsrfToken(false);
 
         $this->assertSame('Invalid CSRF token.', $this->ajaxJson()['error']);
@@ -1991,11 +1991,11 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testPubSubAjaxPublishWithInvalidCsrf(): void {
-        $_GET['db'] = 10;
-        $_GET['pubsub'] = '';
-        $_POST['publish'] = '1';
-        $_POST['channel'] = 'pu-pubsub-ajax';
-        $_POST['message'] = 'hi';
+        Request::setGet('db', 10);
+        Request::setGet('pubsub', '');
+        Request::setPost('publish', '1');
+        Request::setPost('channel', 'pu-pubsub-ajax');
+        Request::setPost('message', 'hi');
         $this->setCsrfToken(false);
 
         $this->assertSame('Invalid CSRF token.', $this->ajaxJson()['error']);
@@ -2005,11 +2005,11 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testPubSubAjaxPublish(): void {
-        $_GET['db'] = 10;
-        $_GET['pubsub'] = '';
-        $_POST['publish'] = '1';
-        $_POST['channel'] = 'pu-pubsub-ajax';
-        $_POST['message'] = 'hi';
+        Request::setGet('db', 10);
+        Request::setGet('pubsub', '');
+        Request::setPost('publish', '1');
+        Request::setPost('channel', 'pu-pubsub-ajax');
+        Request::setPost('message', 'hi');
         $this->setCsrfToken();
 
         $this->assertIsInt($this->ajaxJson()['receivers'] ?? null);
@@ -2019,11 +2019,11 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testPubSubAjaxPublishRequiresChannel(): void {
-        $_GET['db'] = 10;
-        $_GET['pubsub'] = '';
-        $_POST['publish'] = '1';
-        $_POST['channel'] = '';
-        $_POST['message'] = 'hi';
+        Request::setGet('db', 10);
+        Request::setGet('pubsub', '');
+        Request::setPost('publish', '1');
+        Request::setPost('channel', '');
+        Request::setPost('message', 'hi');
         $this->setCsrfToken();
 
         $this->assertSame('Channel name is required.', $this->ajaxJson()['error']);
@@ -2064,9 +2064,9 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     private function consoleAjax(string $command): array {
-        $_GET['db'] = 10;
-        $_GET['console'] = '';
-        $_POST['command'] = $command;
+        Request::setGet('db', 10);
+        Request::setGet('console', '');
+        Request::setPost('command', $command);
 
         return $this->ajaxJson();
     }
@@ -2234,7 +2234,7 @@ abstract class RedisTestCase extends TestCase {
         $this->setCsrfToken();
         $this->assertSame('The console is disabled.', $this->consoleAjax('PING')['error']);
 
-        $_GET['tab'] = 'console';
+        Request::setGet('tab', 'console');
         $rendered = (new RedisDashboard(new Template(), $this->client))->dashboard();
 
         $this->assertStringNotContainsString('>Console<', $rendered);
@@ -2252,8 +2252,8 @@ abstract class RedisTestCase extends TestCase {
             $this->consoleAjax($command);
         }
 
-        unset($_POST['command']);
-        $_GET['history'] = '';
+        Request::unsetPost('command');
+        Request::setGet('history', '');
 
         $this->assertSame(['PING', 'DBSIZE'], $this->ajaxJson()['history']);
     }
@@ -2262,9 +2262,9 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testConsoleHistoryWithInvalidCsrf(): void {
-        $_GET['db'] = 10;
-        $_GET['console'] = '';
-        $_GET['history'] = '';
+        Request::setGet('db', 10);
+        Request::setGet('console', '');
+        Request::setGet('history', '');
         $this->setCsrfToken(false);
 
         $this->assertSame('Invalid CSRF token.', $this->ajaxJson()['error']);
@@ -2367,13 +2367,13 @@ abstract class RedisTestCase extends TestCase {
         $tmp_file_path = tempnam(sys_get_temp_dir(), 'pu-');
         file_put_contents($tmp_file_path, $exported_json);
 
-        $_FILES['import'] = [
+        Request::setFile('import', [
             'name'     => 'test_import.json',
             'type'     => 'application/json',
             'tmp_name' => $tmp_file_path,
             'error'    => UPLOAD_ERR_OK,
             'size'     => filesize($tmp_file_path),
-        ];
+        ]);
 
         Http::stopRedirect();
 
@@ -2414,7 +2414,7 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     private function filteredKeys(array $filters): array {
-        $_GET = $filters;
+        Request::get($filters);
         $keys = $this->dashboard->getAllKeys();
         sort($keys);
 
@@ -2574,7 +2574,7 @@ abstract class RedisTestCase extends TestCase {
             $this->assertSame(['user' => ['count' => 3, 'nested' => false]], $this->readNamespace('pu-ns')['namespaces']);
 
             // Deleting takes the same keys, the other namespaces stay.
-            $_GET = [];
+            Request::get([]);
             $deleted = 0;
             $cursor = '0';
 
@@ -2639,7 +2639,7 @@ abstract class RedisTestCase extends TestCase {
         $this->assertNull($data['key_filters']['matching']);
         $this->assertSame($data['all_keys'], $data['namespace_total']);
 
-        $_GET['s'] = 'pu-';
+        Request::setGet('s', 'pu-');
         $this->assertNull($this->callPrivate($this->dashboard, 'keysTab')['namespace_total']);
     }
 
@@ -2759,7 +2759,7 @@ abstract class RedisTestCase extends TestCase {
         $this->assertSame('pu-hot:item:{id}', $data['hot']['patterns'][0]['name']);
         $this->assertSame(10, $data['hot']['patterns'][0]['count']);
 
-        $_GET['pattern'] = 'pu-nothing:*';
+        Request::setGet('pattern', 'pu-nothing:*');
         $this->assertSame('No keys matched the pattern.', $this->callPrivate($this->dashboard, 'hotkeysTab')['tab_message'] ?? null);
     }
 }

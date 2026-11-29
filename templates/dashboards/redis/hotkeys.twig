@@ -58,7 +58,7 @@
                             {% if freq %}
                                 <td class="{{ cell }}">{{ row.value|number }}</td>
                             {% else %}
-                                <td class="{{ cell }}" title="{{ row.value|seconds }}">{{ row.value|seconds(units=2) }}</td>
+                                <td class="{{ cell }}" title="{{ row.value|seconds }}">{{ row.value|seconds(units: 2) }}</td>
                             {% endif %}
                         </tr>
                     {% endfor %}
@@ -93,8 +93,8 @@
                                 <td class="{{ cell }}">{{ row.average|number(1) }}</td>
                                 <td class="{{ cell }}">{{ row.best|number }}</td>
                             {% else %}
-                                <td class="{{ cell }}" title="{{ row.average|round|seconds }}">{{ row.average|round|seconds(units=2) }}</td>
-                                <td class="{{ cell }}" title="{{ row.best|seconds }}">{{ row.best|seconds(units=2) }}</td>
+                                <td class="{{ cell }}" title="{{ row.average|round|seconds }}">{{ row.average|round|seconds(units: 2) }}</td>
+                                <td class="{{ cell }}" title="{{ row.best|seconds }}">{{ row.best|seconds(units: 2) }}</td>
                             {% endif %}
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
                                 <div class="flex gap-2 items-center">

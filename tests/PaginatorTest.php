@@ -22,8 +22,8 @@ final class PaginatorTest extends TestCase {
             4 => ['key' => 'value4', 'title' => 'value4'],
         ];
 
-        $_GET['p'] = 2;
-        $_GET['pp'] = 2;
+        Request::setGet('p', 2);
+        Request::setGet('pp', 2);
 
         $this->paginator = new Paginator($items);
     }

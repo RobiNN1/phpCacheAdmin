@@ -26,8 +26,8 @@ final class AuthTest extends TestCase {
     protected function tearDown(): void {
         parent::tearDown();
         Config::reset();
-        $_GET = [];
-        $_POST = [];
+        Request::get([]);
+        Request::post([]);
         unset($_SESSION['pca_auth_user']);
 
         if ($this->config_file !== null && is_file($this->config_file)) {
@@ -130,9 +130,9 @@ final class AuthTest extends TestCase {
 
     public function testCronjobTokenBypassDoesNotBlock(): void {
         $this->setConfig("['authusers' => ['admin' => 'secret'], 'authtoken' => 'tok-123']");
-        $_GET['ajax'] = '';
-        $_GET['metrics'] = '';
-        $_GET['token'] = 'tok-123';
+        Request::setGet('ajax', '');
+        Request::setGet('metrics', '');
+        Request::setGet('token', 'tok-123');
 
         Auth::check();
         $this->expectNotToPerformAssertions(); // Token grants the cronjob access without a login session.
@@ -140,12 +140,12 @@ final class AuthTest extends TestCase {
 
     public function testCronjobTokenLimitsRequestToMetrics(): void {
         $this->setConfig("['authusers' => ['admin' => 'secret'], 'authtoken' => 'tok-123']");
-        $_GET['ajax'] = '';
-        $_GET['metrics'] = '';
-        $_GET['token'] = 'tok-123';
-        $_GET['panels'] = '';
-        $_GET['view'] = 'key';
-        $_GET['key'] = 'app:secret';
+        Request::setGet('ajax', '');
+        Request::setGet('metrics', '');
+        Request::setGet('token', 'tok-123');
+        Request::setGet('panels', '');
+        Request::setGet('view', 'key');
+        Request::setGet('key', 'app:secret');
 
         Auth::check();
 
@@ -159,10 +159,10 @@ final class AuthTest extends TestCase {
 
     public function testCronjobPlaceholderTokenIsRejected(): void {
         $this->setConfig("['authusers' => ['admin' => 'secret'], 'authtoken' => 'your-secret-token']");
-        $_GET['ajax'] = '';
-        $_GET['metrics'] = '';
-        $_GET['token'] = 'your-secret-token';
-        $_GET['panels'] = '';
+        Request::setGet('ajax', '');
+        Request::setGet('metrics', '');
+        Request::setGet('token', 'your-secret-token');
+        Request::setGet('panels', '');
 
         if (session_status() === PHP_SESSION_NONE) {
             @session_start();

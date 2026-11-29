@@ -43,9 +43,9 @@ final class MemcachedTest extends TestCase {
     }
 
     protected function tearDown(): void {
-        $_GET = [];
-        $_POST = [];
-        $_FILES = [];
+        Request::get([]);
+        Request::post([]);
+        Request::files([]);
         putenv('PCA_CONSOLE');
         putenv('PCA_MEMCACHEDOPTIONS_BLOCKEDCOMMANDS');
         Config::reset();
@@ -83,7 +83,7 @@ final class MemcachedTest extends TestCase {
      * @throws MemcachedException|JsonException
      */
     public function testAjaxPanels(): void {
-        $_GET['panels'] = '';
+        Request::setGet('panels', '');
 
         $panels = $this->dashboard->ajax();
 
@@ -98,8 +98,8 @@ final class MemcachedTest extends TestCase {
         $key = 'pu:test:ajax:view';
         $this->memcached->set($key, 'view-data');
 
-        $_GET['view'] = 'key';
-        $_GET['key'] = $key;
+        Request::setGet('view', 'key');
+        Request::setGet('key', $key);
 
         $rendered = $this->dashboard->ajax();
 
@@ -116,8 +116,8 @@ final class MemcachedTest extends TestCase {
         $key = 'pu:test:ajax';
         $this->memcached->set($key, 'data');
 
-        $_GET['delete'] = '';
-        $_POST['delete'] = json_encode(base64_encode($key), JSON_THROW_ON_ERROR);
+        Request::setGet('delete', '');
+        Request::setPost('delete', json_encode(base64_encode($key), JSON_THROW_ON_ERROR));
         $this->setCsrfToken(false);
 
         $this->assertSame(Helpers::alert('Invalid CSRF token.', 'error'), $this->dashboard->ajax());
@@ -133,8 +133,8 @@ final class MemcachedTest extends TestCase {
         $key = 'pu:test:ajax';
         $this->memcached->set($key, 'data');
 
-        $_GET['delete'] = '';
-        $_POST['delete'] = json_encode(base64_encode($key), JSON_THROW_ON_ERROR);
+        Request::setGet('delete', '');
+        Request::setPost('delete', json_encode(base64_encode($key), JSON_THROW_ON_ERROR));
         $this->setCsrfToken();
 
         $this->assertSame(
@@ -259,9 +259,9 @@ final class MemcachedTest extends TestCase {
     public function testSaveKey(): void {
         $key = 'pu-test-save';
 
-        $_POST['key'] = $key;
-        $_POST['value'] = 'test-value';
-        $_POST['encoder'] = 'none';
+        Request::setPost('key', $key);
+        Request::setPost('value', 'test-value');
+        Request::setPost('encoder', 'none');
 
         Http::stopRedirect();
         $this->dashboard->saveKey();
@@ -285,7 +285,7 @@ final class MemcachedTest extends TestCase {
         $key = 'pu:colon:search-key';
         $this->memcached->set($key, 'data');
 
-        $_GET['s'] = 'pu:colon';
+        Request::setGet('s', 'pu:colon');
         $lines = $this->dashboard->getAllKeys();
 
         $this->assertCount(1, $lines);
@@ -387,8 +387,8 @@ final class MemcachedTest extends TestCase {
      * @throws JsonException
      */
     private function consoleAjax(string $command): array {
-        $_GET['console'] = '';
-        $_POST['command'] = $command;
+        Request::setGet('console', '');
+        Request::setPost('command', $command);
 
         return $this->ajaxJson();
     }
@@ -582,7 +582,7 @@ final class MemcachedTest extends TestCase {
         $this->setCsrfToken();
         $this->assertSame('The console is disabled.', $this->consoleAjax('version')['error']);
 
-        $_GET['tab'] = 'console';
+        Request::setGet('tab', 'console');
         $rendered = (new MemcachedDashboard(new Template()))->dashboard();
 
         $this->assertStringNotContainsString('>Console<', $rendered);
@@ -600,8 +600,8 @@ final class MemcachedTest extends TestCase {
             $this->consoleAjax($command);
         }
 
-        unset($_POST['command']);
-        $_GET['history'] = '';
+        Request::unsetPost('command');
+        Request::setGet('history', '');
 
         $this->assertSame(['version', 'stats'], $this->ajaxJson()['history']);
     }
@@ -610,8 +610,8 @@ final class MemcachedTest extends TestCase {
      * @throws JsonException
      */
     public function testConsoleHistoryWithInvalidCsrf(): void {
-        $_GET['console'] = '';
-        $_GET['history'] = '';
+        Request::setGet('console', '');
+        Request::setGet('history', '');
         $this->setCsrfToken(false);
 
         $this->assertSame('Invalid CSRF token.', $this->ajaxJson()['error']);
@@ -762,7 +762,7 @@ final class MemcachedTest extends TestCase {
     public function testGetAllKeysTableView(): void {
         $this->memcached->set('pu-test-table1', 'value1');
         $this->memcached->set('pu-test-table2', 'value2');
-        $_GET['s'] = 'pu-test-table';
+        Request::setGet('s', 'pu-test-table');
 
         $result = $this->dashboard->getAllKeys();
 
@@ -797,7 +797,7 @@ final class MemcachedTest extends TestCase {
     public function testKeysTableViewDecodesKeys(): void {
         $key = 'pu-test-decode:a&b%c+d/é';
         $this->memcached->set($key, 'value');
-        $_GET['s'] = 'pu-test-decode';
+        Request::setGet('s', 'pu-test-decode');
 
         $result = $this->dashboard->keysTableView($this->dashboard->getAllKeys());
 
@@ -816,7 +816,7 @@ final class MemcachedTest extends TestCase {
         $this->memcached->set('pu-test-tree1:sub1', 'value1');
         $this->memcached->set('pu-test-tree1:sub2', 'value2');
         $this->memcached->set('pu-test-tree2', 'value3');
-        $_GET['s'] = 'pu-test-tree';
+        Request::setGet('s', 'pu-test-tree');
 
         $result = $this->dashboard->getAllKeys();
 
@@ -886,13 +886,13 @@ final class MemcachedTest extends TestCase {
         $tmp_file_path = tempnam(sys_get_temp_dir(), 'pu-');
         file_put_contents($tmp_file_path, $exported_json);
 
-        $_FILES['import'] = [
+        Request::setFile('import', [
             'name'     => 'test_import.json',
             'type'     => 'application/json',
             'tmp_name' => $tmp_file_path,
             'error'    => UPLOAD_ERR_OK,
             'size'     => filesize($tmp_file_path),
-        ];
+        ]);
 
         Http::stopRedirect();
 
@@ -918,8 +918,8 @@ final class MemcachedTest extends TestCase {
     public function testExportAndImportKeepFlags(): void {
         $key = 'pu:mem:flags';
         $this->memcached->set($key, 'a:0:{}', 0, 4);
-        $_GET['s'] = 'pu:mem:flags';
-        $_GET['export_btn'] = '1';
+        Request::setGet('s', 'pu:mem:flags');
+        Request::setGet('export_btn', '1');
 
         $exported = Helpers::export(
             [['key' => urlencode($key), 'ttl' => -1]],
@@ -934,7 +934,7 @@ final class MemcachedTest extends TestCase {
 
         $tmp_file_path = (string) tempnam(sys_get_temp_dir(), 'pu-');
         file_put_contents($tmp_file_path, (string) $exported);
-        $_FILES['import'] = ['name' => 'i.json', 'type' => 'application/json', 'tmp_name' => $tmp_file_path, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmp_file_path)];
+        Request::setFile('import', ['name' => 'i.json', 'type' => 'application/json', 'tmp_name' => $tmp_file_path, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmp_file_path)]);
 
         Helpers::import(
             fn (string $key): bool => $this->memcached->exists($key),
@@ -956,7 +956,7 @@ final class MemcachedTest extends TestCase {
      * @throws MemcachedException
      */
     private function filteredKeys(array $filters): array {
-        $_GET = $filters;
+        Request::get($filters);
 
         $keys = array_map(fn (string $line): string => urldecode((string) $this->memcached->parseLine($line)['key']), $this->dashboard->getAllKeys());
         sort($keys);
@@ -1031,7 +1031,7 @@ final class MemcachedTest extends TestCase {
         Request::get(['minsize' => '1000']);
         $this->assertSame(['cache'], array_column($this->dashboard->namespaceStep('pu-ns', 500)['namespaces'], 'name'));
 
-        $_GET = [];
+        Request::get([]);
         $this->assertSame(['cursor' => '0', 'deleted' => 4], $this->callPrivate($this->dashboard, 'deleteNamespaceStep', 'pu-ns:user'));
         $this->assertFalse($this->memcached->exists('pu-ns:user:0'));
         $this->assertTrue($this->memcached->exists('pu-ns:config'));
@@ -1102,8 +1102,8 @@ final class MemcachedTest extends TestCase {
         $key = 'pu-not-fetched';
         $this->memcached->set($key, 'value');
 
-        $_GET['view'] = 'key';
-        $_GET['key'] = $key;
+        Request::setGet('view', 'key');
+        Request::setGet('key', $key);
         $this->dashboard->ajax();
         $this->memcached->exists($key);
         $this->memcached->get($key);
@@ -1142,10 +1142,10 @@ final class MemcachedTest extends TestCase {
         $key = 'pu-change-ttl';
         $this->memcached->set($key, 'value');
 
-        $_GET['view'] = 'key';
-        $_GET['key'] = $key;
-        $_POST['change_ttl'] = '';
-        $_POST['ttl'] = '300';
+        Request::setGet('view', 'key');
+        Request::setGet('key', $key);
+        Request::setPost('change_ttl', '');
+        Request::setPost('ttl', '300');
         $this->setCsrfToken();
         Http::stopRedirect();
 
@@ -1214,8 +1214,8 @@ final class MemcachedTest extends TestCase {
         $original = str_repeat('compress me ', 50);
         $this->memcached->set($key, pack('V', strlen($original)).gzcompress($original), 0, 4 | 16 | 32);
 
-        $_GET['form'] = 'edit';
-        $_GET['key'] = $key;
+        Request::setGet('form', 'edit');
+        Request::setGet('key', $key);
 
         $form = (string) $this->callPrivate($this->dashboard, 'form');
 
@@ -1263,7 +1263,7 @@ final class MemcachedTest extends TestCase {
      * @throws MemcachedException
      */
     public function testConnectionsTab(): void {
-        $_GET['tab'] = 'connections';
+        Request::setGet('tab', 'connections');
 
         $rendered = $this->dashboard->dashboard();
 
@@ -1400,7 +1400,7 @@ final class MemcachedTest extends TestCase {
      * @throws JsonException
      */
     public function testWatcherAjaxWithoutModes(): void {
-        $_GET['watcher'] = '';
+        Request::setGet('watcher', '');
         $this->setCsrfToken();
 
         $this->assertSame('Pick at least one thing to watch.', $this->ajaxJson()['error']);
@@ -1410,8 +1410,8 @@ final class MemcachedTest extends TestCase {
      * @throws JsonException
      */
     public function testWatcherAjaxWithInvalidCsrf(): void {
-        $_GET['watcher'] = '';
-        $_POST['modes'] = 'mutations';
+        Request::setGet('watcher', '');
+        Request::setPost('modes', 'mutations');
         $this->setCsrfToken(false);
 
         $this->assertSame('Invalid CSRF token.', $this->ajaxJson()['error']);
@@ -1423,10 +1423,10 @@ final class MemcachedTest extends TestCase {
     public function testWatcherAjaxCapture(): void {
         $this->skipBelowMemcached('1.4.26', 'Watchers');
 
-        $_GET['watcher'] = '';
+        Request::setGet('watcher', '');
         // Only known names are watched, the rest is dropped.
-        $_POST['modes'] = 'mutations,rm -rf';
-        $_POST['window'] = 1;
+        Request::setPost('modes', 'mutations,rm -rf');
+        Request::setPost('window', 1);
         $this->setCsrfToken();
 
         $data = $this->ajaxJson();
@@ -1441,7 +1441,7 @@ final class MemcachedTest extends TestCase {
     public function testWatcherTab(): void {
         $this->skipBelowMemcached('1.4.26', 'Watchers');
 
-        $_GET['tab'] = 'watcher';
+        Request::setGet('tab', 'watcher');
 
         $rendered = $this->dashboard->dashboard();
 

@@ -33,9 +33,9 @@ final class APCuTest extends TestCase {
     }
 
     protected function tearDown(): void {
-        $_GET = [];
-        $_POST = [];
-        $_FILES = [];
+        Request::get([]);
+        Request::post([]);
+        Request::files([]);
 
         apcu_clear_cache();
     }
@@ -81,9 +81,9 @@ final class APCuTest extends TestCase {
     public function testSaveKey(): void {
         $key = 'pu-test-save';
 
-        $_POST['key'] = $key;
-        $_POST['value'] = 'test-value';
-        $_POST['encoder'] = 'none';
+        Request::setPost('key', $key);
+        Request::setPost('value', 'test-value');
+        Request::setPost('encoder', 'none');
 
         Http::stopRedirect();
         $this->dashboard->saveKey();
@@ -94,7 +94,7 @@ final class APCuTest extends TestCase {
     public function testGetAllKeysTableView(): void {
         apcu_store('pu-test-table1', 'value1');
         apcu_store('pu-test-table2', 'value2');
-        $_GET['s'] = 'pu-test-table';
+        Request::setGet('s', 'pu-test-table');
 
         $result = $this->dashboard->getAllKeys();
 
@@ -127,7 +127,7 @@ final class APCuTest extends TestCase {
         apcu_store('pu-test-tree1:sub1', 'value1');
         apcu_store('pu-test-tree1:sub2', 'value2');
         apcu_store('pu-test-tree2', 'value3');
-        $_GET['s'] = 'pu-test-tree';
+        Request::setGet('s', 'pu-test-tree');
 
         $result = $this->dashboard->getAllKeys();
 
@@ -164,7 +164,7 @@ final class APCuTest extends TestCase {
      * @throws JsonException
      */
     public function testAjaxPanels(): void {
-        $_GET['panels'] = '';
+        Request::setGet('panels', '');
 
         $panels = $this->dashboard->ajax();
 
@@ -179,8 +179,8 @@ final class APCuTest extends TestCase {
         $key = 'pu-test-ajax-view';
         apcu_store($key, 'view-data');
 
-        $_GET['view'] = 'key';
-        $_GET['key'] = $key;
+        Request::setGet('view', 'key');
+        Request::setGet('key', $key);
 
         $rendered = $this->dashboard->ajax();
 
@@ -195,8 +195,8 @@ final class APCuTest extends TestCase {
         $key = 'pu-test-ajax';
         apcu_store($key, 'data');
 
-        $_GET['delete'] = '';
-        $_POST['delete'] = json_encode(base64_encode($key), JSON_THROW_ON_ERROR);
+        Request::setGet('delete', '');
+        Request::setPost('delete', json_encode(base64_encode($key), JSON_THROW_ON_ERROR));
         $this->setCsrfToken(false);
 
         $this->assertSame(Helpers::alert('Invalid CSRF token.', 'error'), $this->dashboard->ajax());
@@ -210,8 +210,8 @@ final class APCuTest extends TestCase {
         $key = 'pu-test-ajax';
         apcu_store($key, 'data');
 
-        $_GET['delete'] = '';
-        $_POST['delete'] = json_encode(base64_encode($key), JSON_THROW_ON_ERROR);
+        Request::setGet('delete', '');
+        Request::setPost('delete', json_encode(base64_encode($key), JSON_THROW_ON_ERROR));
         $this->setCsrfToken();
 
         $this->assertSame(
@@ -251,13 +251,13 @@ final class APCuTest extends TestCase {
         $tmp_file_path = tempnam(sys_get_temp_dir(), 'pu-');
         file_put_contents($tmp_file_path, $exported_json);
 
-        $_FILES['import'] = [
+        Request::setFile('import', [
             'name'     => 'test_import.json',
             'type'     => 'application/json',
             'tmp_name' => $tmp_file_path,
             'error'    => UPLOAD_ERR_OK,
             'size'     => filesize($tmp_file_path),
-        ];
+        ]);
 
         Http::stopRedirect();
 
@@ -401,7 +401,7 @@ final class APCuTest extends TestCase {
      * @return array<int, string>
      */
     private function filteredKeys(array $filters): array {
-        $_GET = $filters;
+        Request::get($filters);
         $keys = array_map(static fn (array $item): string => (string) $item['key'], $this->dashboard->getAllKeys());
         sort($keys);
 
@@ -447,7 +447,7 @@ final class APCuTest extends TestCase {
         Request::get(['minsize' => '1000']);
         $this->assertSame(['cache'], array_column($this->dashboard->namespaceStep('pu-ns', 500)['namespaces'], 'name'));
 
-        $_GET = [];
+        Request::get([]);
         $this->assertSame(['cursor' => '0', 'deleted' => 3], $this->callPrivate($this->dashboard, 'deleteNamespaceStep', 'pu-ns:user'));
         $this->assertFalse(apcu_exists('pu-ns:user:0'));
         $this->assertTrue(apcu_exists('pu-ns:config'));

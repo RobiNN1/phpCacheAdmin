@@ -13,7 +13,7 @@ use RobiNN\Pca\KeyFilters;
 
 final class KeyFiltersTest extends TestCase {
     protected function tearDown(): void {
-        $_GET = [];
+        Request::get([]);
     }
 
     public function testDefaults(): void {

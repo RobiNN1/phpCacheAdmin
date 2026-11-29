@@ -89,7 +89,7 @@
 {# A TTL in seconds, scripts.js counts it down. #}
 {% macro ttl(seconds) %}
     {%- if is_numeric(seconds) -%}
-        <span data-ttl="{{ seconds }}" title="{{ seconds > 0 ? seconds|seconds : 'Expired' }}">{{ seconds > 0 ? seconds|seconds(units=1) : 'Expired' }}</span>
+        <span data-ttl="{{ seconds }}" title="{{ seconds > 0 ? seconds|seconds : 'Expired' }}">{{ seconds > 0 ? seconds|seconds(units: 1) : 'Expired' }}</span>
     {%- else -%}
         {{ seconds }}
     {%- endif -%}

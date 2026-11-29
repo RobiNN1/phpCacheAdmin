@@ -14,18 +14,18 @@ use RobiNN\Pca\ReadonlyMode;
 
 final class ReadonlyModeTest extends TestCase {
     protected function setUp(): void {
-        $_GET = [];
-        $_POST = [];
-        $_FILES = [];
+        Request::get([]);
+        Request::post([]);
+        Request::files([]);
     }
 
     protected function tearDown(): void {
         putenv('PCA_READONLY');
         Config::reset();
 
-        $_GET = [];
-        $_POST = [];
-        $_FILES = [];
+        Request::get([]);
+        Request::post([]);
+        Request::files([]);
     }
 
     private function setReadonly(bool $enabled): void {
@@ -35,7 +35,7 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testDisabledKeepsActions(): void {
         $this->setReadonly(false);
-        $_GET['delete'] = '1';
+        Request::setGet('delete', '1');
 
         $this->assertNull(ReadonlyMode::guard());
         $this->assertArrayHasKey('delete', $_GET);
@@ -49,8 +49,8 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testStripsGetActions(): void {
         $this->setReadonly(true);
-        $_GET['deleteall'] = '1';
-        $_GET['form'] = 'new';
+        Request::setGet('deleteall', '1');
+        Request::setGet('form', 'new');
 
         $this->assertNull(ReadonlyMode::guard());
         $this->assertArrayNotHasKey('deleteall', $_GET);
@@ -59,8 +59,8 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testStripsPostActions(): void {
         $this->setReadonly(true);
-        $_POST['submit'] = '1';
-        $_POST['kill_client'] = '123';
+        Request::setPost('submit', '1');
+        Request::setPost('kill_client', '123');
 
         $this->assertNull(ReadonlyMode::guard());
         $this->assertArrayNotHasKey('submit', $_POST);
@@ -69,7 +69,7 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testStripsImportFile(): void {
         $this->setReadonly(true);
-        $_FILES['import'] = ['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK];
+        Request::setFile('import', ['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
 
         $this->assertNull(ReadonlyMode::guard());
         $this->assertArrayNotHasKey('import', $_FILES);
@@ -77,8 +77,8 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testAjaxDeleteReturnsAlert(): void {
         $this->setReadonly(true);
-        $_GET['ajax'] = '';
-        $_GET['delete'] = '1';
+        Request::setGet('ajax', '');
+        Request::setGet('delete', '1');
 
         $response = ReadonlyMode::guard();
 
@@ -92,9 +92,9 @@ final class ReadonlyModeTest extends TestCase {
      */
     public function testAjaxConsoleReturnsJsonError(): void {
         $this->setReadonly(true);
-        $_GET['ajax'] = '';
-        $_GET['console'] = '';
-        $_POST['command'] = 'FLUSHALL';
+        Request::setGet('ajax', '');
+        Request::setGet('console', '');
+        Request::setPost('command', 'FLUSHALL');
 
         $this->assertSame(json_encode(['error' => ReadonlyMode::MESSAGE], JSON_THROW_ON_ERROR), ReadonlyMode::guard());
         $this->assertArrayNotHasKey('command', $_POST);
@@ -102,8 +102,8 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testOptedOutDashboardKeepsItsActions(): void {
         $this->setReadonly(true);
-        $_GET['deleteall'] = '1';
-        $_GET['delete'] = '1';
+        Request::setGet('deleteall', '1');
+        Request::setGet('delete', '1');
 
         $this->assertNull(ReadonlyMode::guard(false));
         $this->assertArrayHasKey('deleteall', $_GET);
@@ -119,8 +119,8 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testReadRequestPassesThrough(): void {
         $this->setReadonly(true);
-        $_GET['dashboard'] = 'redis';
-        $_GET['tab'] = 'keys';
+        Request::setGet('dashboard', 'redis');
+        Request::setGet('tab', 'keys');
 
         $this->assertNull(ReadonlyMode::guard());
         $this->assertSame('redis', $_GET['dashboard']);
@@ -128,8 +128,8 @@ final class ReadonlyModeTest extends TestCase {
 
     public function testServerCanBeReadonlyOnItsOwn(): void {
         $this->setReadonly(false);
-        $_POST['delete_matching'] = '1';
-        $_POST['change_ttl'] = '1';
+        Request::setPost('delete_matching', '1');
+        Request::setPost('change_ttl', '1');
 
         $this->assertFalse(ReadonlyMode::enabled(['host' => '127.0.0.1']));
         $this->assertTrue(ReadonlyMode::enabled(['host' => '127.0.0.1', 'readonly' => true]));

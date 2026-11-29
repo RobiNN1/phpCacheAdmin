@@ -74,13 +74,13 @@ final class HelpersTest extends TestCase {
      * @throws JsonException
      */
     public function testImport(): void {
-        $_FILES['import'] = [
+        Request::setFile('import', [
             'name'     => 'test.json',
             'type'     => 'application/json',
             'tmp_name' => __DIR__.'/test.json',
             'error'    => 0,
             'size'     => 1234,
-        ];
+        ]);
 
         file_put_contents($_FILES['import']['tmp_name'], json_encode([
             ['key' => 'testkey1', 'value' => 'value1', 'ttl' => 3600],
@@ -113,7 +113,7 @@ final class HelpersTest extends TestCase {
      * @throws JsonException
      */
     public function testImportCounts(): void {
-        $_FILES['import'] = ['name' => 'test.json', 'type' => 'application/json', 'tmp_name' => __DIR__.'/test.json', 'error' => 0, 'size' => 1];
+        Request::setFile('import', ['name' => 'test.json', 'type' => 'application/json', 'tmp_name' => __DIR__.'/test.json', 'error' => 0, 'size' => 1]);
 
         file_put_contents($_FILES['import']['tmp_name'], json_encode([
             ['key' => 'existing', 'value' => 'v', 'ttl' => 0],
@@ -144,7 +144,7 @@ final class HelpersTest extends TestCase {
 
     #[DataProvider('invalidImportProvider')]
     public function testImportInvalidFile(string $content, string $error): void {
-        $_FILES['import'] = ['name' => 'test.json', 'type' => 'application/json', 'tmp_name' => __DIR__.'/test.json', 'error' => 0, 'size' => 1];
+        Request::setFile('import', ['name' => 'test.json', 'type' => 'application/json', 'tmp_name' => __DIR__.'/test.json', 'error' => 0, 'size' => 1]);
 
         file_put_contents($_FILES['import']['tmp_name'], $content);
 
@@ -157,7 +157,7 @@ final class HelpersTest extends TestCase {
     }
 
     public function testImportWithoutFile(): void {
-        unset($_FILES['import']);
+        Request::unsetFile('import');
 
         $result = Helpers::import(static fn (): bool => false, static fn (): bool => true, true);
 
@@ -189,8 +189,8 @@ final class HelpersTest extends TestCase {
      */
     #[DataProvider('sortKeysProvider')]
     public function testSortKeys(string $sortdir, string $sortcol, array $keys, array $expected): void {
-        $_GET['sortdir'] = $sortdir;
-        $_GET['sortcol'] = $sortcol;
+        Request::setGet('sortdir', $sortdir);
+        Request::setGet('sortcol', $sortcol);
 
         $this->assertSame($expected, Helpers::sortKeys($keys));
     }
@@ -246,8 +246,8 @@ final class HelpersTest extends TestCase {
     }
 
     public function testSortKeysWithUnknownColumnKeepsOrder(): void {
-        $_GET['sortdir'] = 'asc';
-        $_GET['sortcol'] = 'missing';
+        Request::setGet('sortdir', 'asc');
+        Request::setGet('sortcol', 'missing');
 
         $keys = [['info' => ['column1' => 'b']], ['info' => ['column1' => 'a']]];
 

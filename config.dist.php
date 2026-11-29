@@ -110,6 +110,7 @@ return [
     // Security
     //'authtoken' => '', // Token for the metrics cronjob, only used when auth is enabled. Generate a long random one, e.g. `php -r "echo bin2hex(random_bytes(32));"`.
     'securityheaders' => true, // Send CSP, X-Frame-Options, X-Content-Type-Options and Referrer-Policy - default true.
+    //'auditlog' => __DIR__.'/tmp/audit.log', // Log every requested change (deletes, edits, imports, flushes, console commands, settings...) as one JSON line, with the user and IP. Keep it out of the web root - default off.
     //'allowedhosts' => ['127.0.0.1', 'localhost'], // Refuse requests with any other Host or Origin (port is ignored). Recommended without auth, it protects against DNS rebinding - default [] (any host).
     // Decoding / Encoding functions
     'converters' => [
@@ -141,18 +142,12 @@ return [
     ],
     // Formatting functions, it runs after decoding
     'formatters' => [
-        'unserialize' => static function (string $value): ?string {
-            $unserialized_value = @unserialize($value, ['allowed_classes' => false]);
-            if ($unserialized_value !== false && is_array($unserialized_value)) {
-                try {
-                    return json_encode($unserialized_value, JSON_THROW_ON_ERROR);
-                } catch (JsonException) {
-                    return null;
-                }
-            }
-
-            return null;
-        },
+        'unserialize' => RobiNN\Pca\Value::unserialize(...), // Arrays and objects, no class is created.
+        // igbinary and msgpack create the classes of the objects they hold, enable them only for values you trust.
+        /*'igbinary' => static fn (string $value): ?string => function_exists('igbinary_unserialize') && str_starts_with($value, "\x00\x00\x00\x02")
+            ? RobiNN\Pca\Value::json(@igbinary_unserialize($value)) : null,
+        'msgpack' => static fn (string $value): ?string => function_exists('msgpack_unpack') && preg_match('/^[\x80-\x9f\xdc-\xdf]/', $value) === 1
+            ? RobiNN\Pca\Value::json(@msgpack_unpack($value)) : null,*/
     ],
     // Customizations
     //'timezone' => 'Europe/Bratislava', // Leave empty (or commented out) to get it automatically obtained.

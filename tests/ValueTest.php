@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use Iterator;
+use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RobiNN\Pca\Value;
@@ -150,5 +151,50 @@ final class ValueTest extends TestCase {
         // Compressed bytes are binary, but the form decompresses them with the converter.
         $this->assertFalse(Value::isEditable((string) gzcompress('text')));
         $this->assertTrue(Value::isEditable((string) gzcompress('text'), 'gzcompress'));
+    }
+
+    public function testUnserializeArray(): void {
+        $this->assertSame('{"a":1,"b":[2,3]}', Value::unserialize(serialize(['a' => 1, 'b' => [2, 3]])));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testUnserializeObjectWithoutCreatingIt(): void {
+        UnserializeProbe::$woken = false;
+        $object = new UnserializeProbe();
+        $object->self = $object;
+
+        $this->assertSame(
+            ['__class' => UnserializeProbe::class, 'visible' => 1, 'self' => '*RECURSION*'],
+            json_decode((string) Value::unserialize(serialize($object)), true, 512, JSON_THROW_ON_ERROR),
+        );
+        $this->assertFalse(UnserializeProbe::$woken);
+    }
+
+    public function testUnserializeProtectedAndPrivateProperties(): void {
+        $serialized = 'O:3:"Foo":3:{s:1:"a";i:1;s:4:"'."\0*\0".'b";i:2;s:6:"'."\0Foo\0".'c";i:3;}';
+
+        $this->assertSame('{"__class":"Foo","a":1,"b":2,"c":3}', Value::unserialize($serialized));
+    }
+
+    public function testUnserializeIgnoresOtherValues(): void {
+        $this->assertNull(Value::unserialize('hello'));
+        $this->assertNull(Value::unserialize(serialize(false)));
+        $this->assertNull(Value::unserialize(serialize(5)));
+        $this->assertNull(Value::unserialize('a:1:{broken'));
+        $this->assertNull(Value::json('scalar'));
+    }
+}
+
+final class UnserializeProbe {
+    public static bool $woken = false;
+
+    public int $visible = 1;
+
+    public ?UnserializeProbe $self = null;
+
+    public function __wakeup(): void {
+        self::$woken = true;
     }
 }

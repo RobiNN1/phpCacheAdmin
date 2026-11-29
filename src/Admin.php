@@ -84,6 +84,8 @@ class Admin {
             return $blocked;
         }
 
+        AuditLog::record($current, $server);
+
         if (isset($_GET['ajax'])) {
             if (isset($_GET['authsetup'])) { // Not a dashboard action, the notice is a part of the layout.
                 return AuthSetup::handle();

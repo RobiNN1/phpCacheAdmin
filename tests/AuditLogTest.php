@@ -1,0 +1,129 @@
+<?php
+/**
+ * This file is part of the phpCacheAdmin.
+ * Copyright (c) Róbert Kelčák (https://kelcak.com/)
+ */
+
+declare(strict_types=1);
+
+namespace Tests;
+
+use JsonException;
+use PHPUnit\Framework\TestCase;
+use RobiNN\Pca\AuditLog;
+use RobiNN\Pca\Config;
+
+final class AuditLogTest extends TestCase {
+    private string $file = '';
+
+    protected function setUp(): void {
+        $this->file = sys_get_temp_dir().'/pca_audit_'.bin2hex(random_bytes(4)).'.log';
+    }
+
+    protected function tearDown(): void {
+        $_GET = [];
+        $_POST = [];
+        putenv('PCA_AUDITLOG');
+        Config::reset();
+        @unlink($this->file);
+    }
+
+    private function enable(): void {
+        putenv('PCA_AUDITLOG='.$this->file);
+        Config::reset();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws JsonException
+     */
+    private function entries(): array {
+        $lines = is_file($this->file) ? file($this->file, FILE_IGNORE_NEW_LINES) : [];
+
+        return array_map(static fn (string $line): array => (array) json_decode($line, true, 512, JSON_THROW_ON_ERROR), $lines ?: []);
+    }
+
+    public function testOffByDefault(): void {
+        $_GET = ['deleteall' => ''];
+        AuditLog::record('redis', ['host' => '127.0.0.1']);
+
+        $this->assertFileDoesNotExist($this->file);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testDeletedKeys(): void {
+        $this->enable();
+        $_GET = ['db' => '2', 'delete' => ''];
+        $_POST = ['delete' => json_encode([base64_encode('user:1'), base64_encode('user:2')], JSON_THROW_ON_ERROR)];
+
+        AuditLog::record('redis', ['name' => 'Production', 'host' => '127.0.0.1', 'port' => 6379]);
+
+        $entry = $this->entries()[0];
+        $this->assertSame('delete', $entry['action']);
+        $this->assertSame(['user:1', 'user:2'], $entry['keys']);
+        $this->assertSame('redis', $entry['dashboard']);
+        $this->assertSame(2, $entry['db']);
+        $this->assertStringContainsString('Production', (string) $entry['server']);
+    }
+
+    public function testDeleteFromTheKeyView(): void {
+        $_GET = ['view' => 'key', 'key' => 'user:1'];
+        $_POST = ['delete' => '', 'csrf_token' => 'x'];
+
+        $this->assertSame(['action' => 'delete', 'keys' => ['user:1']], AuditLog::action());
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testValuesAreNotLogged(): void {
+        $this->enable();
+        $_POST = ['submit' => '1', 'key' => 'user:1', 'value' => 'pu-secret-value', 'password' => 'pu-secret'];
+
+        AuditLog::record('redis', null);
+
+        $this->assertSame(['action' => 'submit', 'key' => 'user:1'], array_intersect_key($this->entries()[0], ['action' => 1, 'key' => 1, 'value' => 1, 'password' => 1]));
+        $this->assertStringNotContainsString('pu-secret', (string) file_get_contents($this->file));
+    }
+
+    public function testReadsAreNotLogged(): void {
+        $this->enable();
+
+        $_GET = ['tab' => 'keys', 's' => 'user'];
+        $this->assertNull(AuditLog::action());
+
+        // The connection test of the settings and the next requests of a namespace delete.
+        $_GET = ['settings' => '', 'test' => ''];
+        $_POST = ['settings' => '{}'];
+        $this->assertNull(AuditLog::action());
+
+        $_GET = ['deletenamespace' => ''];
+        $_POST = ['namespace' => 'app', 'cursor' => '1:250'];
+        $this->assertNull(AuditLog::action());
+
+        $_POST['cursor'] = '0';
+        $this->assertSame(['action' => 'deletenamespace', 'namespace' => 'app'], AuditLog::action());
+    }
+
+    public function testDeleteMatchingKeepsTheFilters(): void {
+        $_GET = ['s' => 'user:', 'match' => 'prefix', 'tab' => 'keys'];
+        $_POST = ['delete_matching' => '1'];
+
+        $this->assertSame(['action' => 'delete_matching', 'filters' => ['s' => 'user:', 'match' => 'prefix']], AuditLog::action());
+    }
+
+    public function testConsolePasswordsAreRedacted(): void {
+        $_GET = ['console' => ''];
+        $_POST = ['command' => 'CONFIG SET requirepass pu-secret'];
+
+        $this->assertSame(['action' => 'command', 'command' => 'CONFIG SET requirepass ***'], AuditLog::action());
+
+        $this->assertSame('AUTH ***', AuditLog::redact('AUTH user pu-secret'));
+        $this->assertSame('HELLO 3 AUTH user *** SETNAME x', AuditLog::redact('HELLO 3 AUTH user pu-secret SETNAME x'));
+        $this->assertSame('ACL SETUSER bob on >*** #*** ~* +@all', AuditLog::redact('ACL SETUSER bob on >pu-secret #abc ~* +@all'));
+        $this->assertSame('SET key >value', AuditLog::redact('SET key >value'));
+    }
+}

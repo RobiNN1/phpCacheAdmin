@@ -128,6 +128,68 @@ class Value {
         return $value;
     }
 
+    /**
+     * A serialized array or object as JSON. No class is created, objects stay __PHP_Incomplete_Class.
+     */
+    public static function unserialize(string $value): ?string {
+        if (preg_match('/^[aOC]:\d+:/', $value) !== 1) {
+            return null;
+        }
+
+        return self::json(@unserialize($value, ['allowed_classes' => false]));
+    }
+
+    /**
+     * An array or object as JSON, an object as its class name and properties.
+     */
+    public static function json(mixed $data): ?string {
+        if (!is_array($data) && !is_object($data)) {
+            return null;
+        }
+
+        try {
+            return json_encode(self::plain($data), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (JsonException) {
+            return null;
+        }
+    }
+
+    /**
+     * @param array<int, true> $path Objects above this one, a reference back to them is a recursion.
+     */
+    private static function plain(mixed $data, array $path = [], int $depth = 0): mixed {
+        if ($depth > 64) {
+            return '*DEPTH*'; // an array that contains itself
+        }
+
+        if (is_array($data)) {
+            return array_map(static fn (mixed $item): mixed => self::plain($item, $path, $depth + 1), $data);
+        }
+
+        if (!is_object($data)) {
+            return $data;
+        }
+
+        $id = spl_object_id($data);
+
+        if (isset($path[$id])) {
+            return '*RECURSION*';
+        }
+
+        $path[$id] = true;
+        $properties = (array) $data;
+        $plain = ['__class' => (string) ($properties['__PHP_Incomplete_Class_Name'] ?? $data::class)];
+        unset($properties['__PHP_Incomplete_Class_Name']);
+
+        foreach ($properties as $name => $value) {
+            // Protected and private names start with "\0*\0" and "\0Class\0".
+            $name = (string) $name;
+            $plain[substr($name, (int) strrpos("\0".$name, "\0"))] = self::plain($value, $path, $depth + 1);
+        }
+
+        return $plain;
+    }
+
     public static function prettyPrintJson(string $value): string {
         if (!is_numeric($value) && json_validate($value)) {
             try {

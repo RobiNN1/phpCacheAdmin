@@ -108,6 +108,42 @@ function format_bytes(bytes, decimals = 2) {
     return number_format(bytes, 0) + 'B';
 }
 
+// The same as Format::seconds() in PHP.
+const format_duration = (seconds, units = 4) => {
+    const parts = [];
+
+    for (const [name, size] of [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]) {
+        const value = Math.floor(seconds / size);
+        seconds %= size;
+
+        if (value > 0) {
+            parts.push(`${value} ${name}${value === 1 ? '' : 's'}`);
+        }
+    }
+
+    return parts.slice(0, units).join(' ');
+};
+
+const ttl_countdown = () => {
+    const cells = document.querySelectorAll('[data-ttl]');
+
+    if (cells.length === 0) {
+        return;
+    }
+
+    const start = Date.now();
+
+    setInterval(() => {
+        const elapsed = Math.floor((Date.now() - start) / 1000);
+
+        cells.forEach(cell => {
+            const left = parseInt(cell.dataset.ttl, 10) - elapsed;
+            cell.textContent = left > 0 ? format_duration(left, 1) : 'Expired';
+            cell.title = left > 0 ? format_duration(left) : 'Expired';
+        });
+    }, 1000);
+};
+
 class TreeView {
     constructor(element) {
         this.element = element;
@@ -1913,6 +1949,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tree_view = treeview_element ? new TreeView(treeview_element) : null;
 
     new KeyList(tree_view);
+    ttl_countdown();
     document.querySelectorAll('.namespaceview').forEach(element => new NamespaceView(element));
 
     document.querySelectorAll('[data-tabs-overflow]').forEach(nav => new TabsOverflow(nav));

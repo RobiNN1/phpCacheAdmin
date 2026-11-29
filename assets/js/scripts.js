@@ -369,12 +369,33 @@ class KeyList {
             return;
         }
 
+        const form = document.getElementById('delete_all_form');
+        const name = document.getElementById('delete_all_name');
+        const confirm_button = document.getElementById('delete_all_confirm');
+
+        // The modal opens by itself (data-modal-target), the name has to be typed again each time.
         delete_all.addEventListener('click', () => {
-            if (!window.confirm('Are you sure you want to remove all items?')) {
+            name.value = '';
+            confirm_button.disabled = true;
+            setTimeout(() => name.focus(), 50);
+        });
+
+        name.addEventListener('input', () => {
+            confirm_button.disabled = name.value.trim() !== name.dataset.expected;
+        });
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            if (confirm_button.disabled) {
                 return;
             }
 
+            confirm_button.disabled = true;
+
             ajax('deleteall', (request) => {
+                form.querySelector('[data-modal-dismiss]').click();
+
                 if (ajax_ok(request)) {
                     set_alerts(request.response);
 
@@ -386,6 +407,7 @@ class KeyList {
                         });
                     }
 
+                    document.querySelector('.namespaceview')?.remove();
                     document.getElementById('table-no-keys').classList.remove('hidden');
                 }
             }, {});

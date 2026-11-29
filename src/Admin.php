@@ -79,6 +79,7 @@ class Admin {
         $this->template->addGlobal('readonly', ReadonlyMode::blocks($applies, $server));
         $this->template->addGlobal('server_readonly', $applies && ($server['readonly'] ?? false));
         $this->template->addGlobal('server_color', Helpers::serverColor($server['color'] ?? null) ?? '');
+        $this->template->addGlobal('server_name', (string) ($server['name'] ?? $server['host'] ?? $info['title']));
 
         if (($blocked = ReadonlyMode::guard($applies, $server)) !== null) {
             return $blocked;

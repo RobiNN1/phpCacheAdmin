@@ -135,6 +135,13 @@ trait RedisTrait {
     }
 
     /**
+     * "Delete all" flushes only the selected database.
+     */
+    private function deleteScope(): string {
+        return 'database '.Http::get('db', (int) ($this->servers[$this->current_server]['database'] ?? 0));
+    }
+
+    /**
      * @return array<string, mixed>
      *
      * @throws Exception
@@ -181,6 +188,7 @@ trait RedisTrait {
             return [
                 'keys'            => [],
                 'all_keys'        => $all_keys,
+                'delete_scope'    => $this->deleteScope(),
                 'paginator'       => '',
                 'key_filters'     => $filters->view(null, ['minsize' => 'Memory (bytes)']),
                 'namespace_total' => $filters->narrowed() ? null : $all_keys, // the progress of reading the top level
@@ -210,6 +218,7 @@ trait RedisTrait {
         return [
             'keys'        => $keys_to_display,
             'all_keys'    => $this->redis->databaseSize(),
+            'delete_scope' => $this->deleteScope(),
             'paginator'   => $paginator->render(),
             'view_key'    => Http::queryString(['s'], ['view' => 'key', 'key' => '__key__']),
             'key_filters' => $filters->view(count($keys), ['minsize' => 'Memory (bytes)'], partial: $this->scan_partial),

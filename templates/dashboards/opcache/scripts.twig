@@ -1,4 +1,5 @@
 {{ include('partials/keys_list.twig', {
+    noun: 'scripts',
     custom_buttons: is_remote ? [] : [
         include('components/button.twig', {
             text: (is_ignored ? 'Show' : 'Ignore') ~ ' scripts from this tool',

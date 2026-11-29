@@ -306,7 +306,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      * @return array<int|string, int>
      */
     public function memoryUsage(array $keys): array {
-        return array_map(static fn (array $info): int => (int) $info['size'], $this->pipelineKeys($keys));
+        return $this->existingSizes($this->pipelineKeys($keys));
     }
 
     /**

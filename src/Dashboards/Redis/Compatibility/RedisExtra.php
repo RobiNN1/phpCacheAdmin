@@ -21,6 +21,25 @@ trait RedisExtra {
      */
     private ?array $modules_cache = null;
 
+    /**
+     * Sizes from pipelineKeys(), a removed key comes back with TTL -2.
+     *
+     * @param array<int|string, mixed> $info
+     *
+     * @return array<int|string, int>
+     */
+    protected function existingSizes(array $info): array {
+        $sizes = [];
+
+        foreach ($info as $key => $data) {
+            if (is_array($data) && (int) $data['ttl'] !== -2) {
+                $sizes[$key] = (int) $data['size'];
+            }
+        }
+
+        return $sizes;
+    }
+
     protected function memoryUsageScript(): string {
         static $script = null;
 

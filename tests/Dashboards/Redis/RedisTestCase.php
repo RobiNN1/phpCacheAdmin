@@ -2604,6 +2604,13 @@ abstract class RedisTestCase extends TestCase {
         $this->assertSame(['pu-mem:small', 'pu-mem:big'], array_keys($sizes));
         $this->assertGreaterThan($sizes['pu-mem:small'], $sizes['pu-mem:big']);
         $this->assertSame($this->redis->pipelineKeys(['pu-mem:big'])['pu-mem:big']['size'], $sizes['pu-mem:big']);
+
+        // A cluster reads the sizes from the key info, where a removed key has TTL -2.
+        $this->assertSame(['pu-mem:big'], array_keys($this->callPrivate($this->redis, 'existingSizes', $this->redis->pipelineKeys(['pu-mem:gone', 'pu-mem:big']))));
+
+        // Nor does it pass a filter it would match with its size of 0.
+        $_GET = ['maxsize' => '100'];
+        $this->assertFalse($this->callPrivate($this->dashboard, 'metaMatches', $this->redis->pipelineKeys(['pu-mem:gone'])['pu-mem:gone'] ?? null, $this->dashboard->keyFilters()));
     }
 
     /**

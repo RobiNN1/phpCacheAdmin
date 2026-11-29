@@ -107,10 +107,10 @@ trait RedisKeysList {
     }
 
     /**
-     * @param array<string, mixed>|null $info One key of pipeline(), null when the key was removed since it was listed.
+     * @param array<string, mixed>|null $info One key of pipeline(), null or TTL -2 when the key was removed since it was listed.
      */
     private function metaMatches(?array $info, KeyFilters $filters): bool {
-        if ($info === null) {
+        if ($info === null || (int) $info['ttl'] === -2) {
             return false;
         }
 

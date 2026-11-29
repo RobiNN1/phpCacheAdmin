@@ -309,7 +309,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      * @throws RedisClusterException
      */
     public function memoryUsage(array $keys): array {
-        return array_map(static fn (array $info): int => (int) $info['size'], $this->pipelineKeys($keys));
+        return $this->existingSizes($this->pipelineKeys($keys));
     }
 
     /**

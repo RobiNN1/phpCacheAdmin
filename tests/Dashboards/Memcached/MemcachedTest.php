@@ -22,6 +22,7 @@ use RobiNN\Pca\Dashboards\Memcached\PHPMem;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
+use Tests\Request;
 use Tests\TestCase;
 
 final class MemcachedTest extends TestCase {
@@ -1027,7 +1028,7 @@ final class MemcachedTest extends TestCase {
         $this->assertGreaterThan(3000, $namespaces['cache']['size']);
         $this->assertSame([['pu-ns:config', $data['direct']['size']]], $data['keys']);
 
-        $_GET = ['minsize' => '1000'];
+        Request::get(['minsize' => '1000']);
         $this->assertSame(['cache'], array_column($this->dashboard->namespaceStep('pu-ns', 500)['namespaces'], 'name'));
 
         $_GET = [];
@@ -1051,7 +1052,7 @@ final class MemcachedTest extends TestCase {
 
         $this->memcached->set('pu-keep', 'x');
 
-        $_GET = ['s' => 'pu-bulk:', 'match' => 'prefix'];
+        Request::get(['s' => 'pu-bulk:', 'match' => 'prefix']);
 
         $this->assertStringContainsString('30 matching keys have been deleted', (string) $this->callPrivate($this->dashboard, 'deleteMatchingKeys'));
         $this->assertFalse($this->memcached->exists('pu-bulk:0'));
@@ -1194,7 +1195,7 @@ final class MemcachedTest extends TestCase {
     public function testSaveKeyKeepsFlags(): void {
         $key = 'pu-save-flags';
 
-        $_POST = ['key' => $key, 'value' => 'a:0:{}', 'encoder' => 'none', 'flags' => '4', 'expire' => '0'];
+        Request::post(['key' => $key, 'value' => 'a:0:{}', 'encoder' => 'none', 'flags' => '4', 'expire' => '0']);
 
         Http::stopRedirect();
         $this->dashboard->saveKey();
@@ -1470,13 +1471,13 @@ final class MemcachedTest extends TestCase {
         $key = 'pu-binary';
         $this->memcached->set($key, "\x00\x01\xff\xfe binary \x80");
 
-        $_GET = ['view' => 'key', 'key' => $key];
+        Request::get(['view' => 'key', 'key' => $key]);
         $view = $this->dashboard->ajax();
 
         $this->assertStringContainsString('Binary value, it cannot be edited as text.', $view);
         $this->assertStringNotContainsString('form=edit', $view);
 
-        $_GET = ['form' => 'edit', 'key' => $key];
+        Request::get(['form' => 'edit', 'key' => $key]);
         $form = (string) $this->callPrivate($this->dashboard, 'form');
 
         $this->assertStringContainsString('This value is binary data', $form);

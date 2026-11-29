@@ -10,12 +10,16 @@ namespace Tests;
 
 use JsonException;
 use PHPUnit\Framework\TestCase;
+use Random\RandomException;
 use RobiNN\Pca\AuditLog;
 use RobiNN\Pca\Config;
 
 final class AuditLogTest extends TestCase {
     private string $file = '';
 
+    /**
+     * @throws RandomException
+     */
     protected function setUp(): void {
         $this->file = sys_get_temp_dir().'/pca_audit_'.bin2hex(random_bytes(4)).'.log';
     }
@@ -45,7 +49,7 @@ final class AuditLogTest extends TestCase {
     }
 
     public function testOffByDefault(): void {
-        $_GET = ['deleteall' => ''];
+        Request::get(['deleteall' => '']);
         AuditLog::record('redis', ['host' => '127.0.0.1']);
 
         $this->assertFileDoesNotExist($this->file);
@@ -56,8 +60,8 @@ final class AuditLogTest extends TestCase {
      */
     public function testDeletedKeys(): void {
         $this->enable();
-        $_GET = ['db' => '2', 'delete' => ''];
-        $_POST = ['delete' => json_encode([base64_encode('user:1'), base64_encode('user:2')], JSON_THROW_ON_ERROR)];
+        Request::get(['db' => '2', 'delete' => '']);
+        Request::post(['delete' => json_encode([base64_encode('user:1'), base64_encode('user:2')], JSON_THROW_ON_ERROR)]);
 
         AuditLog::record('redis', ['name' => 'Production', 'host' => '127.0.0.1', 'port' => 6379]);
 
@@ -70,8 +74,8 @@ final class AuditLogTest extends TestCase {
     }
 
     public function testDeleteFromTheKeyView(): void {
-        $_GET = ['view' => 'key', 'key' => 'user:1'];
-        $_POST = ['delete' => '', 'csrf_token' => 'x'];
+        Request::get(['view' => 'key', 'key' => 'user:1']);
+        Request::post(['delete' => '', 'csrf_token' => 'x']);
 
         $this->assertSame(['action' => 'delete', 'keys' => ['user:1']], AuditLog::action());
     }
@@ -81,7 +85,7 @@ final class AuditLogTest extends TestCase {
      */
     public function testValuesAreNotLogged(): void {
         $this->enable();
-        $_POST = ['submit' => '1', 'key' => 'user:1', 'value' => 'pu-secret-value', 'password' => 'pu-secret'];
+        Request::post(['submit' => '1', 'key' => 'user:1', 'value' => 'pu-secret-value', 'password' => 'pu-secret']);
 
         AuditLog::record('redis', null);
 
@@ -92,16 +96,16 @@ final class AuditLogTest extends TestCase {
     public function testReadsAreNotLogged(): void {
         $this->enable();
 
-        $_GET = ['tab' => 'keys', 's' => 'user'];
+        Request::get(['tab' => 'keys', 's' => 'user']);
         $this->assertNull(AuditLog::action());
 
         // The connection test of the settings and the next requests of a namespace delete.
-        $_GET = ['settings' => '', 'test' => ''];
-        $_POST = ['settings' => '{}'];
+        Request::get(['settings' => '', 'test' => '']);
+        Request::post(['settings' => '{}']);
         $this->assertNull(AuditLog::action());
 
-        $_GET = ['deletenamespace' => ''];
-        $_POST = ['namespace' => 'app', 'cursor' => '1:250'];
+        Request::get(['deletenamespace' => '']);
+        Request::post(['namespace' => 'app', 'cursor' => '1:250']);
         $this->assertNull(AuditLog::action());
 
         $_POST['cursor'] = '0';
@@ -109,15 +113,15 @@ final class AuditLogTest extends TestCase {
     }
 
     public function testDeleteMatchingKeepsTheFilters(): void {
-        $_GET = ['s' => 'user:', 'match' => 'prefix', 'tab' => 'keys'];
-        $_POST = ['delete_matching' => '1'];
+        Request::get(['s' => 'user:', 'match' => 'prefix', 'tab' => 'keys']);
+        Request::post(['delete_matching' => '1']);
 
         $this->assertSame(['action' => 'delete_matching', 'filters' => ['s' => 'user:', 'match' => 'prefix']], AuditLog::action());
     }
 
     public function testConsolePasswordsAreRedacted(): void {
-        $_GET = ['console' => ''];
-        $_POST = ['command' => 'CONFIG SET requirepass pu-secret'];
+        Request::get(['console' => '']);
+        Request::post(['command' => 'CONFIG SET requirepass pu-secret']);
 
         $this->assertSame(['action' => 'command', 'command' => 'CONFIG SET requirepass ***'], AuditLog::action());
 

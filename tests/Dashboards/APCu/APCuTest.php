@@ -16,6 +16,7 @@ use RobiNN\Pca\Dashboards\APCu\APCuDashboard;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
+use Tests\Request;
 use Tests\TestCase;
 
 final class APCuTest extends TestCase {
@@ -443,7 +444,7 @@ final class APCuTest extends TestCase {
         $this->assertTrue($namespaces['cache']['nested']);
         $this->assertSame(['pu-ns:config'], array_column($data['keys'], 0));
 
-        $_GET = ['minsize' => '1000'];
+        Request::get(['minsize' => '1000']);
         $this->assertSame(['cache'], array_column($this->dashboard->namespaceStep('pu-ns', 500)['namespaces'], 'name'));
 
         $_GET = [];
@@ -461,7 +462,7 @@ final class APCuTest extends TestCase {
         }
 
         apcu_store('pu-keep', 'x');
-        $_GET = ['s' => 'pu-bulk:', 'match' => 'prefix'];
+        Request::get(['s' => 'pu-bulk:', 'match' => 'prefix']);
 
         $message = (string) $this->callPrivate($this->dashboard, 'deleteMatchingKeys');
 
@@ -477,10 +478,10 @@ final class APCuTest extends TestCase {
         $key = 'pu-binary';
         apcu_store($key, "\x00\x01\xff\xfe binary \x80");
 
-        $_GET = ['view' => 'key', 'key' => $key];
+        Request::get(['view' => 'key', 'key' => $key]);
         $this->assertStringContainsString('Binary value, it cannot be edited as text.', $this->dashboard->ajax());
 
-        $_GET = ['form' => 'edit', 'key' => $key];
+        Request::get(['form' => 'edit', 'key' => $key]);
         $this->assertStringContainsString('This value is binary data', (string) $this->callPrivate($this->dashboard, 'form'));
     }
 }

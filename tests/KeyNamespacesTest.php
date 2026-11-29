@@ -73,7 +73,7 @@ final class KeyNamespacesTest extends TestCase {
     public function testShown(): void {
         $this->assertFalse(KeyNamespaces::shown());
 
-        $_GET = ['view' => 'namespaces'];
+        Request::get(['view' => 'namespaces']);
         $this->assertTrue(KeyNamespaces::shown());
 
         // The export still needs the keys.

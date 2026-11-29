@@ -21,6 +21,7 @@ use RobiNN\Pca\Dashboards\RemoteClient;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Template;
 use RobiNN\PcaRemote;
+use Tests\Request;
 
 /**
  * The remote server is this PHP (InProcessRemoteClient), it must show what the local one does.
@@ -339,9 +340,9 @@ final class RemoteServersTest extends TestCase {
         apcu_store('pu-ns:config', 'x');
 
         // The remote server answers like this one, from the keys of pca-remote.php.
-        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        Request::get(['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns']);
         $local = $this->apcu(false)->ajax();
-        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        Request::get(['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns']);
         $remote = $this->apcu(true)->ajax();
 
         $this->assertStringContainsString('"name":"user","count":2', $remote);
@@ -354,7 +355,7 @@ final class RemoteServersTest extends TestCase {
         apcu_store('pu-ns:user:1', 'x');
         apcu_store('pu-other', 'x');
 
-        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        Request::get(['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns']);
         $this->apcu(true)->ajax();
         $response = $this->lastClient()->fetched('apcu');
 
@@ -362,7 +363,7 @@ final class RemoteServersTest extends TestCase {
         $this->assertArrayNotHasKey('keys', $response);
 
         // A filter needs the full entries.
-        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns', 'minsize' => '1'];
+        Request::get(['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns', 'minsize' => '1']);
         $this->apcu(true)->ajax();
         $this->assertArrayHasKey('keys', $this->lastClient()->fetched('apcu'));
     }
@@ -374,7 +375,7 @@ final class RemoteServersTest extends TestCase {
         apcu_store('pu-ns:user:2', 'x');
         apcu_store('pu-other', 'x');
 
-        $_GET = ['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns'];
+        Request::get(['tab' => 'keys', 'view' => 'namespaces', 'namespaces' => 'pu-ns']);
         $dashboard = $this->apcu(true);
 
         // pca-remote.php before 'fields' and 'prefix' sends every full entry.
@@ -388,7 +389,7 @@ final class RemoteServersTest extends TestCase {
         $this->skipWithoutApcu();
 
         apcu_store('pu-remote-key', 'value');
-        $_GET = ['tab' => 'keys', 'view' => 'namespaces'];
+        Request::get(['tab' => 'keys', 'view' => 'namespaces']);
         $html = $this->apcu(true)->dashboard();
 
         // No key view and no delete on a remote server, and the page leaves the keys to the namespace requests.
@@ -401,8 +402,8 @@ final class RemoteServersTest extends TestCase {
         $this->skipWithoutApcu();
 
         apcu_store('pu-ns:user:1', 'x');
-        $_GET = ['deletenamespace' => ''];
-        $_POST = ['namespace' => 'pu-ns:user'];
+        Request::get(['deletenamespace' => '']);
+        Request::post(['namespace' => 'pu-ns:user']);
 
         $this->assertStringContainsString('A remote server can only be monitored.', $this->apcu(true)->ajax());
         $this->assertTrue(apcu_exists('pu-ns:user:1'));

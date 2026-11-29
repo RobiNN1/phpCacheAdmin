@@ -38,7 +38,7 @@ final class AuthSetupTest extends TestCase {
         }
 
         $_SESSION['csrf_token'] = 'pu-test-csrf';
-        $_POST = ['csrf_token' => 'pu-test-csrf'];
+        Request::post(['csrf_token' => 'pu-test-csrf']);
     }
 
     protected function tearDown(): void {

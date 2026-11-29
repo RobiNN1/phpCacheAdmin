@@ -27,7 +27,7 @@ final class KeyFiltersTest extends TestCase {
     }
 
     public function testUnsupportedFiltersAreIgnored(): void {
-        $_GET = ['nf' => '1', 'idle' => '60', 'type' => 'hash', 'match' => 'bogus'];
+        Request::get(['nf' => '1', 'idle' => '60', 'type' => 'hash', 'match' => 'bogus']);
         $filters = new KeyFilters(['nf']);
 
         $this->assertTrue($filters->values['nf']);
@@ -37,34 +37,34 @@ final class KeyFiltersTest extends TestCase {
     }
 
     public function testTypeMustBeAnOption(): void {
-        $_GET = ['type' => 'hash'];
+        Request::get(['type' => 'hash']);
         $this->assertSame('hash', (new KeyFilters(['type'], ['hash' => 'Hash']))->values['type']);
 
-        $_GET = ['type' => 'nope'];
+        Request::get(['type' => 'nope']);
         $this->assertSame('', (new KeyFilters(['type'], ['hash' => 'Hash']))->values['type']);
     }
 
     public function testMatchModes(): void {
-        $_GET = ['s' => 'User.'];
+        Request::get(['s' => 'User.']);
         $contains = (new KeyFilters([]))->matcher();
         $this->assertNotNull($contains);
         $this->assertTrue($contains('app:user.1'));
         $this->assertFalse($contains('app:userx1'));
 
-        $_GET = ['s' => 'app:', 'match' => 'prefix'];
+        Request::get(['s' => 'app:', 'match' => 'prefix']);
         $prefix = (new KeyFilters([]))->matcher();
         $this->assertNotNull($prefix);
         $this->assertTrue($prefix('app:1'));
         $this->assertFalse($prefix('x:app:1'));
 
-        $_GET = ['s' => '^a~b$', 'match' => 'regex'];
+        Request::get(['s' => '^a~b$', 'match' => 'regex']);
         $regex = (new KeyFilters([]))->matcher();
         $this->assertNotNull($regex);
         $this->assertTrue($regex('a~b'));
     }
 
     public function testInvalidRegexMatchesNothing(): void {
-        $_GET = ['s' => '(', 'match' => 'regex'];
+        Request::get(['s' => '(', 'match' => 'regex']);
         $filters = new KeyFilters([]);
         $matcher = $filters->matcher();
 
@@ -74,12 +74,12 @@ final class KeyFiltersTest extends TestCase {
     }
 
     public function testMatches(): void {
-        $_GET = ['noexp' => '1'];
+        Request::get(['noexp' => '1']);
         $filters = new KeyFilters(['noexp']);
         $this->assertTrue($filters->matches(['ttl' => -1]));
         $this->assertFalse($filters->matches(['ttl' => 10]));
 
-        $_GET = ['expin' => '60', 'minsize' => '10', 'maxsize' => '100', 'idle' => '30', 'nf' => '1', 'type' => 'list'];
+        Request::get(['expin' => '60', 'minsize' => '10', 'maxsize' => '100', 'idle' => '30', 'nf' => '1', 'type' => 'list']);
         $filters = new KeyFilters(['expin', 'minsize', 'maxsize', 'idle', 'nf', 'type'], ['list' => 'List']);
         $meta = ['ttl' => 30, 'size' => 50, 'idle' => 60, 'read' => false, 'type' => 'list'];
 
@@ -94,7 +94,7 @@ final class KeyFiltersTest extends TestCase {
     }
 
     public function testView(): void {
-        $_GET = ['dashboard' => 'redis', 'db' => '2', 's' => 'x', 'p' => '3'];
+        Request::get(['dashboard' => 'redis', 'db' => '2', 's' => 'x', 'p' => '3']);
         $view = (new KeyFilters(['nf']))->view(7, ['nf' => 'Never hit'], null);
 
         $this->assertSame(7, $view['matching']);

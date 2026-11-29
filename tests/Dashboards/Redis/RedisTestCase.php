@@ -25,6 +25,7 @@ use RobiNN\Pca\Dashboards\Redis\RedisMetrics;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
+use Tests\Request;
 use Tests\TestCase;
 use Throwable;
 
@@ -2451,7 +2452,7 @@ abstract class RedisTestCase extends TestCase {
         }
 
         $this->redis->set('pu-keep', 'x');
-        $_GET = ['s' => 'pu-bulk:', 'match' => 'prefix'];
+        Request::get(['s' => 'pu-bulk:', 'match' => 'prefix']);
 
         $message = (string) $this->callPrivate($this->dashboard, 'deleteMatchingKeys');
 
@@ -2490,7 +2491,7 @@ abstract class RedisTestCase extends TestCase {
             $this->assertFalse($partial->getValue($this->dashboard));
 
             // Deleting covers every match, not only the listed ones.
-            $_GET = ['s' => '^pu-scan:\\d$', 'match' => 'regex'];
+            Request::get(['s' => '^pu-scan:\\d$', 'match' => 'regex']);
             $message = (string) $this->callPrivate($this->dashboard, 'deleteMatchingKeys');
 
             $this->assertStringContainsString('10 matching keys have been deleted', $message);
@@ -2506,6 +2507,8 @@ abstract class RedisTestCase extends TestCase {
      * Read a namespace level the way the browser does, request after request until the cursor is '0'.
      *
      * @return array{namespaces: array<string, array<string, mixed>>, direct: int, keys: array<int, string>, requests: int}
+     *
+     * @throws Exception
      */
     private function readNamespace(string $prefix): array {
         $level = ['namespaces' => [], 'direct' => 0, 'keys' => [], 'requests' => 0];
@@ -2563,11 +2566,11 @@ abstract class RedisTestCase extends TestCase {
             $this->assertGreaterThan(1, $level['requests']);
 
             // The search and the filters apply on every level.
-            $_GET = ['type' => 'list'];
+            Request::get(['type' => 'list']);
             $this->assertSame(['pu-ns:queue'], $this->readNamespace('pu-ns')['keys']);
             $this->assertSame([], $this->readNamespace('pu-ns')['namespaces']);
 
-            $_GET = ['s' => '*user:[0-2]']; // a glob is the whole pattern, like in the table view
+            Request::get(['s' => '*user:[0-2]']); // a glob is the whole pattern, like in the table view
             $this->assertSame(['user' => ['count' => 3, 'nested' => false]], $this->readNamespace('pu-ns')['namespaces']);
 
             // Deleting takes the same keys, the other namespaces stay.
@@ -2609,7 +2612,7 @@ abstract class RedisTestCase extends TestCase {
         $this->assertSame(['pu-mem:big'], array_keys($this->callPrivate($this->redis, 'existingSizes', $this->redis->pipelineKeys(['pu-mem:gone', 'pu-mem:big']))));
 
         // Nor does it pass a filter it would match with its size of 0.
-        $_GET = ['maxsize' => '100'];
+        Request::get(['maxsize' => '100']);
         $this->assertFalse($this->callPrivate($this->dashboard, 'metaMatches', $this->redis->pipelineKeys(['pu-mem:gone'])['pu-mem:gone'] ?? null, $this->dashboard->keyFilters()));
     }
 
@@ -2629,7 +2632,7 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testNamespaceViewSkipsTheKeyList(): void {
-        $_GET = ['view' => 'namespaces', 'tab' => 'keys'];
+        Request::get(['view' => 'namespaces', 'tab' => 'keys']);
         $data = $this->callPrivate($this->dashboard, 'keysTab');
 
         $this->assertSame([], $data['keys']);
@@ -2647,12 +2650,12 @@ abstract class RedisTestCase extends TestCase {
         $key = 'pu-binary';
         $this->redis->set($key, "\x00\x01\xff\xfe binary \x80");
 
-        $_GET = ['db' => 10, 'view' => 'key', 'key' => $key];
+        Request::get(['db' => 10, 'view' => 'key', 'key' => $key]);
         $view = $this->dashboard->ajax();
 
         $this->assertStringContainsString('Binary value, it cannot be edited as text.', $view);
 
-        $_GET = ['db' => 10, 'form' => 'edit', 'key' => $key];
+        Request::get(['db' => 10, 'form' => 'edit', 'key' => $key]);
         $form = (string) $this->callPrivate($this->dashboard, 'form');
 
         $this->assertStringContainsString('This value is binary data', $form);
@@ -2709,7 +2712,7 @@ abstract class RedisTestCase extends TestCase {
             $this->redis->set('pu-pattern:user:'.$i, str_repeat('x', 10 + $i));
         }
 
-        $_GET = ['db' => 10, 'tab' => 'analysis', 'analyze' => '1', 'pattern' => 'pu-pattern:*', 'sample' => '1000'];
+        Request::get(['db' => 10, 'tab' => 'analysis', 'analyze' => '1', 'pattern' => 'pu-pattern:*', 'sample' => '1000']);
         $data = $this->callPrivate($this->dashboard, 'analysisTab');
 
         $this->assertIsArray($data);
@@ -2729,7 +2732,7 @@ abstract class RedisTestCase extends TestCase {
             $this->redis->set('pu-sampled:'.$i, 'x');
         }
 
-        $_GET = ['db' => 10, 'tab' => 'analysis', 'analyze' => '1', 'pattern' => 'pu-sampled:*', 'sample' => '100'];
+        Request::get(['db' => 10, 'tab' => 'analysis', 'analyze' => '1', 'pattern' => 'pu-sampled:*', 'sample' => '100']);
         $data = $this->callPrivate($this->dashboard, 'analysisTab');
 
         $this->assertIsArray($data);
@@ -2746,7 +2749,7 @@ abstract class RedisTestCase extends TestCase {
             $this->redis->set('pu-hot:item:'.$i, 'x');
         }
 
-        $_GET = ['db' => 10, 'tab' => 'hotkeys', 'hot' => '1', 'pattern' => 'pu-hot:*', 'sample' => '1000'];
+        Request::get(['db' => 10, 'tab' => 'hotkeys', 'hot' => '1', 'pattern' => 'pu-hot:*', 'sample' => '1000']);
         $data = $this->callPrivate($this->dashboard, 'hotkeysTab');
 
         $this->assertIsArray($data);

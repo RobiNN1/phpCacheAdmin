@@ -25,13 +25,13 @@
   ],
   "require": {
     "php": ">=8.2",
-    "twig/twig": "^3.30"
+    "twig/twig": "^3.31"
   },
   "require-dev": {
     "clue/phar-composer": "^1.4",
     "phpstan/phpstan": "^2.3",
     "phpunit/phpunit": "^11 || ^12.5 || ^13.4",
-    "predis/predis": "^3.7",
+    "predis/predis": "^3.8",
     "vlucas/phpdotenv": "^5.8"
   },
   "suggest": {

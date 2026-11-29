@@ -308,7 +308,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      *
      * @return array<string, mixed>
      */
-    public function pipelineKeys(array $keys): array {
+    public function pipelineKeys(array $keys, bool $access = false): array {
         $lua_script = file_get_contents(__DIR__.'/../get_key_info.lua');
 
         if ($lua_script === false) {
@@ -325,9 +325,9 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
             return [];
         }
 
-        $results = $this->pipeline(static function ($pipe) use ($keys, $script_sha): void {
+        $results = $this->pipeline(static function ($pipe) use ($keys, $script_sha, $access): void {
             foreach ($keys as $key) {
-                $pipe->evalsha($script_sha, 1, $key);
+                $pipe->evalsha($script_sha, 1, $key, $access ? 'access' : '');
             }
         });
 
@@ -347,6 +347,10 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
                     'size'  => $result[2] ?? 0,
                     'count' => isset($result[3]) && is_numeric($result[3]) ? (int) $result[3] : null,
                 ];
+
+                if ($access) {
+                    $data[$key] += $this->keyAccessInfo($result);
+                }
             }
         }
 

@@ -89,4 +89,13 @@ final class FormatTest extends TestCase {
         $this->assertSame('Never', Format::timeDiff(0));
         $this->assertSame('Never', Format::timeDiff(-1));
     }
+
+    public function testSecondsWithLimitedUnits(): void {
+        $this->assertSame('4 days 17 hours', Format::seconds(4 * 86400 + 17 * 3600 + 5 * 60 + 9, units: 2));
+        $this->assertSame('1 hour', Format::seconds(3600, units: 2));
+        $this->assertSame('2 minutes 5 seconds', Format::seconds(125, units: 2));
+        $this->assertSame('0 seconds', Format::seconds(0, units: 2));
+        $this->assertSame('4 days', Format::seconds(4 * 86400 + 17 * 3600, units: 1));
+        $this->assertSame('4 days 17 hours 5 minutes', Format::seconds(4 * 86400 + 17 * 3600 + 5 * 60 + 9, false));
+    }
 }

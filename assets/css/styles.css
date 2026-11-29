@@ -370,6 +370,9 @@
   .max-h-96 {
     max-height: calc(0.25rem * 96);
   }
+  .max-h-128 {
+    max-height: calc(0.25rem * 128);
+  }
   .max-h-\[85vh\] {
     max-height: 85vh;
   }
@@ -387,6 +390,9 @@
   }
   .w-24 {
     width: calc(0.25rem * 24);
+  }
+  .w-28 {
+    width: calc(0.25rem * 28);
   }
   .w-32 {
     width: calc(0.25rem * 32);

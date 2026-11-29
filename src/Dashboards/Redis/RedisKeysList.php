@@ -198,16 +198,17 @@ trait RedisKeysList {
 
     /**
      * @param array<int|string, mixed> $keys
+     * @param bool                     $access Also read the LFU counter and the idle time, see pipelineKeys().
      *
      * @return array<int|string, mixed>
      *
      * @throws Exception
      */
-    private function pipeline(array $keys): array {
+    private function pipeline(array $keys, bool $access = false): array {
         $data = [];
 
         foreach (array_chunk(array_values($keys), 1000) as $chunk) {
-            $data += $this->redis->pipelineKeys($chunk);
+            $data += $this->redis->pipelineKeys($chunk, $access);
         }
 
         return $data;

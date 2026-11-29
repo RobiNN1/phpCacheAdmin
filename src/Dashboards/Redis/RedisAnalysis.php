@@ -31,6 +31,25 @@ trait RedisAnalysis {
 
     private int $default_sample = 10_000;
 
+    /**
+     * Distinct key patterns tallied before the rest are summed up, a keyspace without structure would grow the list forever.
+     */
+    private int $max_patterns = 5_000;
+
+    private string $other_patterns = '(other patterns)';
+
+    /**
+     * What a key part becomes in its pattern, checked in this order.
+     *
+     * @var array<string, string>
+     */
+    private array $pattern_tokens = [
+        '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i' => '{uuid}',
+        '/^[0-9a-f]{16,}$/i'                                                => '{hash}',
+        '/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/'              => '{date}',
+        '/(?<![A-Za-z0-9])\d+(?![A-Za-z])/'                                 => '{id}',
+    ];
+
     private int $big_key_bytes = 1_048_576; // 1 MB
 
     private int $huge_key_bytes = 10_485_760; // 10 MB
@@ -104,38 +123,133 @@ trait RedisAnalysis {
     }
 
     /**
+     * The sample form shared by the Analysis and Hot keys tabs.
+     *
+     * @return array{sample_size: int, pattern: string, total_keys: int}
+     *
+     * @throws Exception
+     */
+    private function sampleForm(): array {
+        $pattern = trim((string) Http::get('pattern', '*', true));
+
+        return [
+            'sample_size' => max(100, min((int) Http::get('sample', $this->default_sample), 500_000)),
+            'pattern'     => $pattern !== '' ? $pattern : '*',
+            'total_keys'  => $this->redis->databaseSize(),
+        ];
+    }
+
+    /**
+     * SCAN up to $sample_size keys and pass each one with its info to $collect, batch by batch,
+     * so only the tallies stay in memory however big the sample is.
+     *
+     * @param callable(string, array<string, mixed>): void $collect
+     *
+     * @return array{scanned: int, complete: bool} complete: every key that matches the pattern was seen.
+     *
+     * @throws Exception
+     */
+    private function scanSample(string $pattern, int $sample_size, bool $access, callable $collect): array {
+        $seen = 0;
+        $scanned = 0;
+
+        foreach ($this->redis->scanBatches($pattern, 1000) as $batch) {
+            $batch = array_slice($batch, 0, $sample_size - $seen);
+            $seen += count($batch);
+
+            // A key can expire between the SCAN and the pipeline call.
+            foreach ($this->pipeline($batch, $access) as $key => $info) {
+                if (($info['ttl'] ?? 0) !== -2) {
+                    $scanned++;
+                    $collect((string) $key, $info);
+                }
+            }
+
+            if ($seen >= $sample_size) {
+                return ['scanned' => $scanned, 'complete' => false];
+            }
+        }
+
+        return ['scanned' => $scanned, 'complete' => true];
+    }
+
+    /**
+     * How much the sample is multiplied by to describe the whole database, null when it cannot be.
+     * A slice of the keys that match a pattern says nothing about how many match in total.
+     *
+     * @param array{scanned: int, complete: bool} $scan
+     */
+    private function sampleScale(array $scan, string $pattern, int $total_keys): ?float {
+        return match (true) {
+            $scan['complete'] => 1.0,
+            $pattern === '*' && $scan['scanned'] > 0 => max(1.0, $total_keys / $scan['scanned']),
+            default => null,
+        };
+    }
+
+    /**
+     * The shape of a key, e.g. 'user:12:posts' and 'user:345:posts' are both 'user:{id}:posts'.
+     */
+    public function keyPattern(string $key, string $separator): string {
+        $parts = $separator !== '' ? explode($separator, $key) : [$key];
+
+        foreach ($parts as $i => $part) {
+            foreach ($this->pattern_tokens as $regex => $token) {
+                $replaced = preg_replace($regex, $token, $part);
+
+                if ($replaced !== $part) {
+                    $parts[$i] = $replaced;
+                    break;
+                }
+            }
+        }
+
+        return implode($separator, $parts);
+    }
+
+    /**
      * @return array<string, mixed>
      *
      * @throws Exception
      */
     private function analysisTab(): array {
-        $sample_size = max(100, min((int) Http::get('sample', $this->default_sample), 500_000));
-
-        $pattern = (string) Http::get('pattern', '*');
-        $pattern = $pattern !== '' ? $pattern : '*';
-
         $depth = max(1, min((int) Http::get('depth', 1), 5));
 
-        $data = [
-            'sample_size' => $sample_size,
-            'pattern'     => $pattern,
-            'depth'       => $depth,
-            'total_keys'  => $this->redis->databaseSize(),
-            'keysizes'    => $this->keySizes(),
-            'analysis'    => null,
-        ];
+        $data = $this->sampleForm() + [
+                'depth'    => $depth,
+                'keysizes' => $this->keySizes(),
+                'analysis' => null,
+            ];
 
         if (Http::get('analyze') === null) {
             return $data;
         }
 
-        $keys = $this->redis->scanKeys($pattern, $sample_size);
+        $context = $this->analysisContext();
+        $options = $this->analysisOptions($depth, $context);
+        $this->resetTopThresholds();
+        $stats = $this->emptyStats();
 
-        if ($keys === []) {
+        $scan = $this->scanSample($data['pattern'], $data['sample_size'], false, function (string $key, array $info) use (&$stats, $options): void {
+            $this->collectKey($stats, $key, $info, $options);
+        });
+
+        if ($scan['scanned'] === 0) {
             return $data + ['tab_message' => 'No keys matched the pattern.'];
         }
 
-        $data['analysis'] = $this->analyzeKeys($keys, $this->pipeline($keys), $depth, $data['total_keys'], $this->analysisContext());
+        $context['scale'] = $this->sampleScale($scan, $data['pattern'], $data['total_keys']);
+        $context['complete'] = $scan['complete'];
+        $data['analysis'] = $this->analysisResult($stats, $depth, $data['total_keys'], $context);
+
+        // One call per key, but only for the few biggest ones.
+        foreach ($data['analysis']['top_memory'] as $i => $row) {
+            try {
+                $data['analysis']['top_memory'][$i]['encoding'] = $this->redis->keyEncoding($row['key']);
+            } catch (Exception) {
+                $data['analysis']['top_memory'][$i]['encoding'] = '';
+            }
+        }
 
         return $data;
     }
@@ -435,22 +549,28 @@ trait RedisAnalysis {
      *
      * @return array<int, array<string, string>>
      */
-    private function summaryTiles(array $summary, int $total_keys, int $depth, bool $has_memory): array {
+    private function summaryTiles(array $summary, int $total_keys, int $depth, bool $has_memory, ?float $scale = null, bool $complete = false): array {
         $share = $total_keys > 0 ? ($summary['scanned'] / $total_keys) * 100 : 0;
 
         $tiles = [
             [
                 'label' => 'Keys scanned',
                 'value' => Format::number($summary['scanned']),
-                'note'  => Format::number($share, 2).'% of '.Format::number($total_keys).' keys in the database',
+                'note'  => ($complete ? 'every matching key, ' : '').Format::number($share, 2).'% of '.Format::number($total_keys).' keys in the database',
             ],
         ];
 
         if ($has_memory) {
+            $estimate = match (true) {
+                $scale === null => '',
+                $complete => ', all of it measured',
+                default => ', ~'.Format::bytes((int) round($summary['memory'] * $scale)).' in the whole database',
+            };
+
             $tiles[] = [
                 'label' => 'Memory in sample',
                 'value' => Format::bytes($summary['memory']),
-                'note'  => Format::bytes($summary['avg_memory']).' per key on average',
+                'note'  => Format::bytes($summary['avg_memory']).' per key on average'.$estimate,
             ];
         }
 
@@ -477,11 +597,7 @@ trait RedisAnalysis {
      * @return array<string, mixed>
      */
     public function analyzeKeys(array $keys, array $pipeline, int $depth, int $total_keys, array $context = []): array {
-        $options = [
-            'separator'  => $this->servers[$this->current_server]['separator'] ?? ':',
-            'depth'      => $depth,
-            'hash_limit' => $context['hash_limit'] ?? null,
-        ];
+        $options = $this->analysisOptions($depth, $context);
 
         $this->resetTopThresholds();
         $stats = $this->emptyStats();
@@ -497,6 +613,19 @@ trait RedisAnalysis {
     }
 
     /**
+     * @param array<string, mixed> $context
+     *
+     * @return array{separator: string, depth: int, hash_limit: int|null}
+     */
+    private function analysisOptions(int $depth, array $context): array {
+        return [
+            'separator'  => (string) ($this->servers[$this->current_server]['separator'] ?? ':'),
+            'depth'      => $depth,
+            'hash_limit' => $context['hash_limit'] ?? null,
+        ];
+    }
+
+    /**
      * Everything the loop tallies into, in one place.
      *
      * @return array<string, mixed>
@@ -509,6 +638,7 @@ trait RedisAnalysis {
             'no_expiry'       => ['count' => 0, 'memory' => 0],
             'types'           => [],
             'namespaces'      => [],
+            'patterns'        => [],
             'expiry'          => array_fill_keys(array_keys($this->ttl_buckets), 0),
             'by_memory'       => [],
             'by_length'       => [],
@@ -542,6 +672,16 @@ trait RedisAnalysis {
         $namespace = $this->namespaceOf($key, $options['separator'], $options['depth']);
         $stats['namespaces'][$namespace]['count'] = ($stats['namespaces'][$namespace]['count'] ?? 0) + 1;
         $stats['namespaces'][$namespace]['memory'] = ($stats['namespaces'][$namespace]['memory'] ?? 0) + $size;
+
+        $pattern = $this->keyPattern($key, $options['separator']);
+        $pattern = isset($stats['patterns'][$pattern]) || count($stats['patterns']) < $this->max_patterns ? $pattern : $this->other_patterns;
+
+        $group = $stats['patterns'][$pattern] ?? ['count' => 0, 'memory' => 0, 'largest' => 0, 'no_expiry' => 0];
+        $group['count']++;
+        $group['memory'] += $size;
+        $group['largest'] = max($group['largest'], $size);
+        $group['no_expiry'] += $ttl < 0 ? 1 : 0;
+        $stats['patterns'][$pattern] = $group;
 
         if ($ttl < 0) {
             $stats['no_expiry']['count']++;
@@ -590,6 +730,30 @@ trait RedisAnalysis {
     }
 
     /**
+     * The biggest patterns with their average and largest key, scaled to the database when the sample allows it.
+     *
+     * @param array<string, array<string, int>> $patterns
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function patternRows(array $patterns, string $column, int $total, ?float $scale): array {
+        $rows = $this->topGroups($patterns, $column, $total, $this->top_items);
+
+        foreach ($rows as $i => $row) {
+            $group = $patterns[$row['name']];
+            $rows[$i] += [
+                'average'    => (int) round($group['memory'] / $group['count']),
+                'largest'    => $group['largest'],
+                'no_expiry'  => $this->percent($group['no_expiry'], $group['count']),
+                'est_count'  => $scale !== null ? (int) round($group['count'] * $scale) : null,
+                'est_memory' => $scale !== null ? (int) round($group['memory'] * $scale) : null,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param array<string, mixed> $stats
      * @param array<string, mixed> $context
      *
@@ -609,15 +773,20 @@ trait RedisAnalysis {
         $column = $has_memory ? 'memory' : 'count';
         $total = $has_memory ? $stats['memory'] : $stats['scanned'];
 
+        $scale = $context['scale'] ?? null;
+
         $analysis = [
-            'summary'    => $summary,
-            'memory'     => $has_memory,
-            'tiles'      => $this->summaryTiles($summary, $total_keys, $depth, $has_memory),
-            'namespaces' => $this->topGroups($stats['namespaces'], $column, $total, $this->top_items),
-            'types'      => $this->topGroups($stats['types'], $column, $total),
-            'expiry'     => $this->distribution(['No expiry' => $stats['no_expiry']['count']] + $stats['expiry'], $stats['scanned']),
-            'top_memory' => $has_memory ? $this->topRows($stats['by_memory'], 'size', $this->top_items) : [],
-            'top_length' => $this->topRows($stats['by_length'], 'items', $this->top_items),
+            'summary'       => $summary,
+            'memory'        => $has_memory,
+            'scale'         => $scale,
+            'tiles'         => $this->summaryTiles($summary, $total_keys, $depth, $has_memory, $scale, (bool) ($context['complete'] ?? false)),
+            'namespaces'    => $this->topGroups($stats['namespaces'], $column, $total, $this->top_items),
+            'patterns'      => $this->patternRows($stats['patterns'], $column, $total, $scale),
+            'pattern_count' => count($stats['patterns']),
+            'types'         => $this->topGroups($stats['types'], $column, $total),
+            'expiry'        => $this->distribution(['No expiry' => $stats['no_expiry']['count']] + $stats['expiry'], $stats['scanned']),
+            'top_memory'    => $has_memory ? $this->topRows($stats['by_memory'], 'size', $this->top_items) : [],
+            'top_length'    => $this->topRows($stats['by_length'], 'items', $this->top_items),
         ];
 
         // The top lists double as the examples, so this has to run once they are sorted.

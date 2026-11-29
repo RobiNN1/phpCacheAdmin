@@ -1,6 +1,3 @@
-{#
-    Search and filters of a key list, the data comes from KeyFilters::view() as key_filters.
-#}
 {% set f = key_filters %}
 {% set field_class = 'py-1.5 px-3 text-sm bg-white rounded border border-gray-300 focus:outline-hidden focus:ring-3 focus:ring-primary-200 focus:border-primary-300
     dark:text-white dark:bg-gray-800 dark:border-gray-600 dark:focus:ring-primary-500 dark:focus:border-primary-400' %}
@@ -71,7 +68,6 @@
 
         {% set checkboxes = ['nf', 'noexp']|filter(name => f.supported[name] is defined) %}
         {% if checkboxes is not empty %}
-            {# Not macros.checkbox(), its negative margin aligns it in table rows and lifts it above the label here. #}
             <div class="flex flex-col gap-1.5">
                 {% for name in checkboxes %}
                     <label class="inline-flex gap-2 items-center text-sm leading-none">
@@ -92,7 +88,6 @@
 
     {% if f.delete and f.matching and not readonly %}
         {% if f.partial %}
-            {# Only the first matches are listed, but the button removes every matching key, say so. #}
             {% set text = f.delete ~ ' all matching ' ~ f.noun ~ 's (at least ' ~ f.matching|number ~ ')' %}
             {% set question = f.delete ~ ' every ' ~ f.noun ~ ' that matches the search and filters? That is at least ' ~ f.matching|number ~ ', the whole database is scanned for more. This cannot be undone.' %}
         {% else %}

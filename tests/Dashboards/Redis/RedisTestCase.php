@@ -2537,4 +2537,88 @@ abstract class RedisTestCase extends TestCase {
 
         $this->assertMatchesRegularExpression('/\bflags=\S*T/', (string) $info);
     }
+
+    public function testKeyPattern(): void {
+        $this->assertSame('user:{id}:posts', $this->dashboard->keyPattern('user:12:posts', ':'));
+        $this->assertSame('doc:{uuid}', $this->dashboard->keyPattern('doc:550e8400-e29b-41d4-a716-446655440000', ':'));
+        $this->assertSame('session:{hash}', $this->dashboard->keyPattern('session:'.md5('x'), ':'));
+        $this->assertSame('log:{date}:{id}', $this->dashboard->keyPattern('log:2026-11-23:7', ':'));
+        // Letters glued to a number are part of a name, not an id.
+        $this->assertSame('page2:v3', $this->dashboard->keyPattern('page2:v3', ':'));
+        $this->assertSame('cache.{id}', $this->dashboard->keyPattern('cache.15', ':'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testPipelineAccessMode(): void {
+        $this->redis->set('pu-access', 'x');
+
+        $info = $this->redis->pipelineKeys(['pu-access'], true)['pu-access'];
+
+        $this->assertArrayHasKey('freq', $info);
+        $this->assertArrayHasKey('idle', $info);
+        // One of the two is tracked, depending on the maxmemory-policy.
+        $this->assertTrue(is_int($info['freq']) || is_int($info['idle']));
+        $this->assertArrayNotHasKey('freq', $this->redis->pipelineKeys(['pu-access'])['pu-access']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisTabStreamsTheSampleWithPatterns(): void {
+        for ($i = 0; $i < 30; $i++) {
+            $this->redis->set('pu-pattern:user:'.$i, str_repeat('x', 10 + $i));
+        }
+
+        $_GET = ['db' => 10, 'tab' => 'analysis', 'analyze' => '1', 'pattern' => 'pu-pattern:*', 'sample' => '1000'];
+        $data = $this->callPrivate($this->dashboard, 'analysisTab');
+
+        $this->assertIsArray($data);
+        $this->assertSame(30, $data['analysis']['summary']['scanned']);
+        $this->assertSame('pu-pattern:user:{id}', $data['analysis']['patterns'][0]['name']);
+        $this->assertSame(30, $data['analysis']['patterns'][0]['count']);
+        // The scan saw every matching key, so nothing is estimated.
+        $this->assertEqualsWithDelta(1.0, $data['analysis']['scale'], PHP_FLOAT_EPSILON);
+        $this->assertArrayHasKey('encoding', $data['analysis']['top_memory'][0]);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisSampleSmallerThanTheMatches(): void {
+        for ($i = 0; $i < 300; $i++) {
+            $this->redis->set('pu-sampled:'.$i, 'x');
+        }
+
+        $_GET = ['db' => 10, 'tab' => 'analysis', 'analyze' => '1', 'pattern' => 'pu-sampled:*', 'sample' => '100'];
+        $data = $this->callPrivate($this->dashboard, 'analysisTab');
+
+        $this->assertIsArray($data);
+        $this->assertSame(100, $data['analysis']['summary']['scanned']);
+        // A slice of the keys that match a pattern cannot be scaled to the database.
+        $this->assertNull($data['analysis']['scale']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testHotKeysTab(): void {
+        for ($i = 0; $i < 10; $i++) {
+            $this->redis->set('pu-hot:item:'.$i, 'x');
+        }
+
+        $_GET = ['db' => 10, 'tab' => 'hotkeys', 'hot' => '1', 'pattern' => 'pu-hot:*', 'sample' => '1000'];
+        $data = $this->callPrivate($this->dashboard, 'hotkeysTab');
+
+        $this->assertIsArray($data);
+        $this->assertNotNull($data['hot']);
+        $this->assertContains($data['hot']['metric'], ['freq', 'idle']);
+        $this->assertCount(10, $data['hot']['top']);
+        $this->assertSame('pu-hot:item:{id}', $data['hot']['patterns'][0]['name']);
+        $this->assertSame(10, $data['hot']['patterns'][0]['count']);
+
+        $_GET['pattern'] = 'pu-nothing:*';
+        $this->assertSame('No keys matched the pattern.', $this->callPrivate($this->dashboard, 'hotkeysTab')['tab_message'] ?? null);
+    }
 }

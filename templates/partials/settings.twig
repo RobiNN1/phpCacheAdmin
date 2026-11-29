@@ -71,7 +71,6 @@
 
         <div class="grid gap-3 sm:grid-cols-2">
             {% for key in basic %}
-                {# A checkbox in the second column lines up with the input beside it, below that input's label. #}
                 <div class="{{ list.fields[key].type == 'bool' and loop.index is even ? 'sm:pt-8' : '' }}">
                     {{ _self.field('settings-' ~ list_key ~ '-' ~ index ~ '-' ~ key, list.fields[key], server[key] ?? '', ' data-field="' ~ key ~ '"' ~ (list.fields[key].type == 'secret' ? ' data-secret' : ''), disabled) }}
                 </div>
@@ -99,7 +98,6 @@
 {% endmacro %}
 
 {% macro options(group, fields, disabled) %}
-    {# Fields grouped by their section, in each one the checkboxes come first, then the inputs in two columns. #}
     {% set sections = {} %}
     {% for key, field in fields %}
         {% set name = field.section ?? '' %}

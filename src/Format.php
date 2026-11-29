@@ -53,7 +53,10 @@ class Format {
         };
     }
 
-    public static function seconds(int $time, bool $show_seconds = true): string {
+    /**
+     * @param int|null $units Only this many of the largest units, e.g. 2 gives "4 days 17 hours" instead of "4 days 17 hours 5 minutes 9 seconds".
+     */
+    public static function seconds(int $time, bool $show_seconds = true, ?int $units = null): string {
         if ($time === -1) {
             return (string) $time;
         }
@@ -93,7 +96,7 @@ class Format {
         }
 
         if ($time_parts !== []) {
-            return implode(' ', $time_parts);
+            return implode(' ', $units !== null ? array_slice($time_parts, 0, max(1, $units)) : $time_parts);
         }
 
         return $show_seconds ? '0 seconds' : 'less than a minute';

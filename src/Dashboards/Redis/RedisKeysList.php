@@ -165,7 +165,8 @@ trait RedisKeysList {
             $keys = [];
             $next = '0';
 
-            foreach ($this->redis->scanBatches($pattern, min(1000, $this->namespace_batch), $this->scanType($filters->values['type']), $cursor) as $next => $batch) {
+            foreach ($this->redis->scanBatches($pattern, min(1000, $this->namespace_batch), $this->scanType($filters->values['type']), $cursor) as $batch_cursor => $batch) {
+                $next = $batch_cursor; // where the next request continues
                 array_push($keys, ...$batch);
 
                 if (count($keys) >= $this->namespace_batch || hrtime(true) >= $deadline) {

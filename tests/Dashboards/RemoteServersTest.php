@@ -504,7 +504,7 @@ final class RemoteServersTest extends TestCase {
     }
 
     public function testRealpathEntriesAreListed(): void {
-        realpath(__FILE__); // Puts it in the cache.
+        $this->assertNotFalse(realpath(__FILE__)); // Puts it in the cache.
         Request::setGet('s', 'RemoteServersTest');
 
         $this->assertStringContainsString(basename(__FILE__), $this->realpath(true)->dashboard());

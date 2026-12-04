@@ -143,7 +143,7 @@ final class PcaRemoteTest extends TestCase {
     }
 
     public function testRealpathSection(): void {
-        realpath(__FILE__); // Puts it in the cache.
+        $this->assertNotFalse(realpath(__FILE__)); // Puts it in the cache.
         $data = PcaRemote\section('realpath', []);
 
         $this->assertSame(realpath_cache_size(), $data['size']);

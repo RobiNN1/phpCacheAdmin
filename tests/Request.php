@@ -8,9 +8,6 @@ declare(strict_types=1);
 
 namespace Tests;
 
-/**
- * The request the tested code reads. A write to $_GET in a test looks unused to the IDE.
- */
 final class Request {
     /**
      * @param array<string, mixed> $query

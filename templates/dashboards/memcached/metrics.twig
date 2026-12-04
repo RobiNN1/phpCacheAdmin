@@ -39,6 +39,7 @@
 
 <script src="{{ asset('assets/js/echarts.min.js') }}"></script>
 <script nonce="{{ nonce }}">
+    /* global echarts */
     document.addEventListener('DOMContentLoaded', () => {
         const initial_theme = document.documentElement.classList.contains('dark') ? 'dark' : null;
 

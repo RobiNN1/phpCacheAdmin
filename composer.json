@@ -29,8 +29,8 @@
   },
   "require-dev": {
     "clue/phar-composer": "^1.4",
-    "phpstan/phpstan": "^2.3",
-    "phpunit/phpunit": "^11 || ^12.5 || ^13.4",
+    "phpstan/phpstan": "^2.4",
+    "phpunit/phpunit": "^11 || ^12.5 || ^13.5",
     "predis/predis": "^3.8",
     "vlucas/phpdotenv": "^5.8"
   },

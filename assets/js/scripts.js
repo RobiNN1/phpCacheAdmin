@@ -1,3 +1,5 @@
+/* global echarts */
+
 const ajax = (endpoint, callback, data = null, send_json = true) => {
     let url = window.location.href;
     url += url.includes('?') ? '&' : '?';
@@ -298,7 +300,11 @@ class KeyList {
             from.textContent = '0';
         }
 
-        document.getElementById('table-no-keys')?.classList.toggle('hidden', left > 0);
+        const no_keys = document.getElementById('table-no-keys');
+
+        if (no_keys !== null) {
+            no_keys.classList.toggle('hidden', left > 0);
+        }
     }
 
     #init_delete_selected() {
@@ -752,6 +758,15 @@ const auth_warning = (modal) => {
 };
 
 /**
+ * The reply of the auth setup endpoint.
+ *
+ * @typedef {Object} AuthSetupResponse
+ * @property {string} [error]
+ * @property {string} [snippet] The config.php line to add by hand when the file is not writable.
+ * @property {string} [message]
+ */
+
+/**
  * Sets the first user from the notice, then reloads the page.
  */
 const auth_setup = () => {
@@ -783,6 +798,7 @@ const auth_setup = () => {
         result.className = 'hidden';
 
         ajax('authsetup', request => {
+            /** @type {AuthSetupResponse|null} */
             const data = ajax_ok(request) ? parse_json(request) : null;
 
             if (data === null) {
@@ -949,12 +965,21 @@ const metric_tile = (id, value, note = ' ') => {
     document.getElementById(`metric_${id}_note`).textContent = note;
 };
 
+/**
+ * One stored metrics sample, as the metrics endpoint returns it.
+ *
+ * @typedef {Object} MetricsSample
+ * @property {string} timestamp
+ * @property {number} unix_timestamp
+ * @property {Object<string, number>} [commands_stats] Redis only, cumulative calls per command.
+ */
 class Metrics {
     static #live_storage_key = 'metrics_live';
 
     constructor(render_charts, chart_config) {
         this.render_charts = render_charts;
         this.chart_config = chart_config;
+        /** @type {MetricsSample[]} */
         this.data = [];
         this.live_timer = null;
         this.live = localStorage.getItem(Metrics.#live_storage_key) === 'true';
@@ -982,6 +1007,8 @@ class Metrics {
 
     /**
      * The stored samples are never modified, so the same last one means the same data.
+     *
+     * @param {MetricsSample[]} data
      */
     #unchanged(data) {
         const last = (points) => points.length > 0 ? points[points.length - 1].unix_timestamp : 0;
@@ -1154,6 +1181,12 @@ class Metrics {
     }
 }
 
+/**
+ * @typedef {Object} ConsoleCommand
+ * @property {string} args
+ * @property {string} summary
+ */
+
 class Console {
     constructor(options) {
         this.output = document.getElementById('console');
@@ -1173,6 +1206,7 @@ class Console {
         this.history = [];
         this.history_index = 0; // points one past the last entry (i.e., the "new" line)
 
+        /** @type {Object<string, ConsoleCommand>} */
         this.commands = {};
         this.command_names = [];
 
@@ -1669,7 +1703,7 @@ class NamespaceView {
 
         const remove = e.target.closest('.ns-delete');
         if (remove) {
-            this.#delete(remove.closest('.ns-item'));
+            void this.#delete(remove.closest('.ns-item'));
             return;
         }
 
@@ -1854,7 +1888,11 @@ class NamespaceView {
 
         if (nodes.length === 0) {
             if (level.prefix === '') {
-                document.getElementById('table-no-keys')?.classList.remove('hidden');
+                const no_keys = document.getElementById('table-no-keys');
+
+                if (no_keys !== null) {
+                    no_keys.classList.remove('hidden');
+                }
             } else {
                 nodes.push(this.#message(level, 'No keys.'));
             }

@@ -23,8 +23,9 @@
 
 {% if treemap is not empty %}
     <script id="treemap_data" type="application/json" nonce="{{ nonce }}">{{ treemap|json_encode|raw }}</script>
-    <script src="{{ config('pcapath', '') }}assets/js/echarts.min.js"></script>
+    <script src="{{ asset('assets/js/echarts.min.js') }}"></script>
     <script nonce="{{ nonce }}">
+        /* global echarts */
         document.addEventListener('DOMContentLoaded', () => {
             const element = document.getElementById('opcache_treemap');
             const data = JSON.parse(document.getElementById('treemap_data').textContent);

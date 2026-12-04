@@ -173,7 +173,7 @@ final class AuthSetupTest extends TestCase {
     public function testInvalidUsernameIsRejected(): void {
         $this->config('');
 
-        $this->assertArrayHasKey('error', $this->save("admin' => 'x", 'test-pass-123'));
+        $this->assertArrayHasKey('error', $this->save("admin' => 'x"));
         $this->assertSame([], $this->written()['authusers']);
     }
 

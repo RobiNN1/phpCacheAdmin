@@ -639,8 +639,8 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
     /**
      * @throws RedisClusterException
      */
-    public function jsonSet(string $key, mixed $value): bool {
-        $raw = $this->rawcommand($key, 'JSON.SET', $key, '$', $value);
+    public function jsonSet(string $key, mixed $path): bool {
+        $raw = $this->rawcommand($key, 'JSON.SET', $key, '$', $path);
 
         return $raw === true || $raw === 'OK';
     }

@@ -496,8 +496,8 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
     /**
      * @throws RedisException
      */
-    public function jsonSet(string $key, mixed $value): bool {
-        $raw = $this->rawcommand('JSON.SET', $key, '$', $value);
+    public function jsonSet(string $key, mixed $path): bool {
+        $raw = $this->rawcommand('JSON.SET', $key, '$', $path);
 
         return $raw === true || $raw === 'OK';
     }

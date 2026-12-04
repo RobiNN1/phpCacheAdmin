@@ -263,6 +263,16 @@ interface RedisCompatibilityInterface {
     public function restoreKeys(string $key, int $ttl, string $value): bool;
 
     /**
+     * Get the whole RedisJSON document as a JSON string.
+     */
+    public function jsonGet(string $key): string;
+
+    /**
+     * Replace the whole RedisJSON document with a JSON string.
+     */
+    public function jsonSet(string $key, mixed $path): bool;
+
+    /**
      * Get active Pub/Sub channels with subscriber counts and the number of pattern subscriptions.
      *
      * @return array{channels: array<string, int>, patterns: int}

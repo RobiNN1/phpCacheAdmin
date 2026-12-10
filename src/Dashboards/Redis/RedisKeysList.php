@@ -29,6 +29,11 @@ trait RedisKeysList {
     private int $namespace_batch = 100_000;
 
     /**
+     * COUNT of one SCAN call, small enough to block the server only for a few milliseconds.
+     */
+    private int $scan_count = 5000;
+
+    /**
      * The search and filters from the URL.
      */
     public function keyFilters(): KeyFilters {
@@ -60,9 +65,10 @@ trait RedisKeysList {
 
         $scansize = (int) (Config::get('redisoptions.scansize') ?? 1000);
         $limit = $all ? PHP_INT_MAX : $scansize;
+        $count = max(1, min($scansize, $this->scan_count));
 
         if ($matcher === null && !$filters->active()) {
-            $keys = $this->redis->scanKeys($pattern, $scansize, $limit);
+            $keys = $this->redis->scanKeys($pattern, $count, $limit);
             $this->scan_partial = count($keys) >= $limit;
 
             return $keys;
@@ -70,9 +76,16 @@ trait RedisKeysList {
 
         // The filters are applied to each batch, so the limit counts matching keys, not scanned ones.
         $keys = [];
+        $scan_type = $this->scanType($filters->values['type']);
+        // SCAN TYPE already filtered, a cluster ignores TYPE, so its keys are still checked.
+        $type_only = $scan_type !== null && !$this->is_cluster && $filters->onlyType();
 
-        foreach ($this->redis->scanBatches($pattern, $scansize, $this->scanType($filters->values['type'])) as $batch) {
-            array_push($keys, ...$this->filterKeys($batch, $matcher, $filters));
+        foreach ($this->redis->scanBatches($pattern, $count, $scan_type) as $batch) {
+            if ($type_only) {
+                array_push($keys, ...($matcher !== null ? array_filter($batch, $matcher) : $batch));
+            } else {
+                array_push($keys, ...$this->filterKeys($batch, $matcher, $filters));
+            }
 
             if (count($keys) >= $limit) {
                 $this->scan_partial = true;
@@ -100,10 +113,20 @@ trait RedisKeysList {
             return $keys;
         }
 
-        // TTL, type and size come from the same script as the key list columns, in chunks.
-        $meta = $this->pipeline($keys);
+        // Key info in chunks, so only the matching keys stay in memory.
+        $matching = [];
 
-        return array_values(array_filter($keys, fn (string $key): bool => $this->metaMatches($meta[$key] ?? null, $filters)));
+        foreach (array_chunk($keys, 1000) as $chunk) {
+            $meta = $this->redis->pipelineKeys($chunk);
+
+            foreach ($chunk as $key) {
+                if ($this->metaMatches($meta[$key] ?? null, $filters)) {
+                    $matching[] = $key;
+                }
+            }
+        }
+
+        return $matching;
     }
 
     /**
@@ -165,7 +188,7 @@ trait RedisKeysList {
             $keys = [];
             $next = '0';
 
-            foreach ($this->redis->scanBatches($pattern, min(1000, $this->namespace_batch), $this->scanType($filters->values['type']), $cursor) as $batch_cursor => $batch) {
+            foreach ($this->redis->scanBatches($pattern, min($this->scan_count, $this->namespace_batch), $this->scanType($filters->values['type']), $cursor) as $batch_cursor => $batch) {
                 $next = $batch_cursor; // where the next request continues
                 array_push($keys, ...$batch);
 

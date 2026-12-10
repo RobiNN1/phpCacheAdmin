@@ -2687,6 +2687,8 @@ abstract class RedisTestCase extends TestCase {
         // Letters glued to a number are part of a name, not an id.
         $this->assertSame('page2:v3', $this->dashboard->keyPattern('page2:v3', ':'));
         $this->assertSame('cache.{id}', $this->dashboard->keyPattern('cache.15', ':'));
+        // 16 digits are a hash, not an id.
+        $this->assertSame('token:{hash}', $this->dashboard->keyPattern('token:1234567890123456', ':'));
     }
 
     /**

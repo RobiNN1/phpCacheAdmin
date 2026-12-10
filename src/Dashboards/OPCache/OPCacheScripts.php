@@ -37,58 +37,95 @@ trait OPCacheScripts {
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * Sorted paths of the matching scripts, rows are built only for the shown page.
+     *
+     * @param array<int|string, array<string, mixed>> $scripts From opcache_get_status(true).
+     *
+     * @return array<int, string>
      */
-    private function getCachedScripts(): array {
-        $cached_scripts = [];
+    private function getCachedScripts(array $scripts): array {
         $filters = $this->keyFilters();
         $this->template->addGlobal('search_value', $filters->values['s']);
 
         $matcher = $filters->matcher();
         $this->filter_error = $filters->error;
         $with_filters = $filters->active();
+        $ignore_pca = $this->ignorePcaScripts();
         $now = time();
+        $paths = [];
 
-        $status = $this->status(true);
-
-        if (isset($status['scripts'])) {
-            $ignore_pca = $this->ignorePcaScripts();
-
-            foreach ($status['scripts'] as $script) {
-                $full_path = str_replace('\\', '/', $script['full_path']);
-
-                if ($ignore_pca && $this->isPcaScript($full_path)) {
-                    continue;
-                }
-
-                if ($matcher !== null && !$matcher($script['full_path'])) {
-                    continue;
-                }
-
-                if ($with_filters && !$filters->matches([
-                        'idle' => $now - (int) $script['last_used_timestamp'],
-                        'size' => (int) $script['memory_consumption'],
-                        'read' => (int) $script['hits'] > 0,
-                    ])) {
-                    continue;
-                }
-
-                $cached_scripts[] = [
-                    'key'  => $script['full_path'],
-                    'info' => [
-                        'title'              => $full_path,
-                        'number_hits'        => $script['hits'],
-                        'bytes_memory'       => $script['memory_consumption'],
-                        'timediff_last_used' => $script['last_used_timestamp'],
-                        'time_created'       => $script['timestamp'] ?? 0,
-                    ],
-                ];
+        foreach ($scripts as $script) {
+            if ($ignore_pca && $this->isPcaScript(str_replace('\\', '/', $script['full_path']))) {
+                continue;
             }
+
+            if ($matcher !== null && !$matcher($script['full_path'])) {
+                continue;
+            }
+
+            if ($with_filters && !$filters->matches([
+                    'idle' => $now - (int) $script['last_used_timestamp'],
+                    'size' => (int) $script['memory_consumption'],
+                    'read' => (int) $script['hits'] > 0,
+                ])) {
+                continue;
+            }
+
+            $paths[] = (string) $script['full_path'];
         }
 
-        unset($status);
+        $order = Helpers::sortOrder(static function (string $column) use ($scripts, $paths): ?array {
+            $field = match ($column) {
+                'title' => 'full_path',
+                'number_hits' => 'hits',
+                'bytes_memory' => 'memory_consumption',
+                'timediff_last_used' => 'last_used_timestamp',
+                'time_created' => 'timestamp',
+                default => null,
+            };
 
-        return Helpers::sortKeys($cached_scripts);
+            if ($field === null) {
+                return null;
+            }
+
+            $values = [];
+
+            foreach ($paths as $path) {
+                $value = $scripts[$path][$field] ?? 0;
+                $values[] = $field === 'full_path' ? str_replace('\\', '/', (string) $value) : $value;
+            }
+
+            return $values;
+        });
+
+        if ($order === null) {
+            return $paths;
+        }
+
+        // In place, to save memory.
+        foreach ($order as $position => $i) {
+            $order[$position] = $paths[$i];
+        }
+
+        return $order;
+    }
+
+    /**
+     * @param array<string, mixed> $script One script from opcache_get_status(true).
+     *
+     * @return array<string, mixed>
+     */
+    private function scriptRow(array $script): array {
+        return [
+            'key'  => $script['full_path'],
+            'info' => [
+                'title'              => str_replace('\\', '/', $script['full_path']),
+                'number_hits'        => $script['hits'],
+                'bytes_memory'       => $script['memory_consumption'],
+                'timediff_last_used' => $script['last_used_timestamp'],
+                'time_created'       => $script['timestamp'] ?? 0,
+            ],
+        ];
     }
 
     /**
@@ -99,7 +136,7 @@ trait OPCacheScripts {
             return Helpers::alert('Set a search or a filter first, use "Delete all" to reset the whole cache.', 'error');
         }
 
-        $scripts = $this->getCachedScripts();
+        $paths = $this->getCachedScripts($this->status(true)['scripts'] ?? []);
 
         if ($this->filter_error !== null) {
             return Helpers::alert($this->filter_error, 'error');
@@ -107,8 +144,8 @@ trait OPCacheScripts {
 
         $invalidated = 0;
 
-        foreach ($scripts as $script) {
-            $invalidated += opcache_invalidate((string) $script['key'], true) ? 1 : 0;
+        foreach ($paths as $path) {
+            $invalidated += opcache_invalidate($path, true) ? 1 : 0;
         }
 
         return Helpers::alert(sprintf('%s matching %s been invalidated.', Format::number($invalidated), $invalidated === 1 ? 'script has' : 'scripts have'), 'success');
@@ -132,7 +169,8 @@ trait OPCacheScripts {
             }
         }
 
-        $cached_scripts = $this->getCachedScripts();
+        $scripts = $this->status(true)['scripts'] ?? [];
+        $cached_scripts = $this->getCachedScripts($scripts);
 
         if ($this->filter_error !== null) {
             Helpers::alert($this->filter_error, 'error');
@@ -140,9 +178,16 @@ trait OPCacheScripts {
 
         $filters = $this->keyFilters();
         $paginator = new Paginator($cached_scripts, [['ignore', 'pp', ...$filters->params()], ['p' => '']]);
+        $rows = [];
+
+        foreach ($paginator->getPaginated() as $position => $path) {
+            if (isset($scripts[$path])) {
+                $rows[$position] = $this->scriptRow($scripts[$path]);
+            }
+        }
 
         return [
-            'cached_scripts' => $paginator->getPaginated(),
+            'cached_scripts' => $rows,
             'all_keys'       => $status['opcache_statistics']['num_cached_scripts'] ?? 0,
             'paginator'      => $paginator->render(),
             'is_ignored'     => $this->ignorePcaScripts(),
@@ -171,20 +216,21 @@ trait OPCacheScripts {
                 continue;
             }
 
-            $parts = array_values(array_filter(explode('/', $full_path), static fn (string $part): bool => $part !== ''));
+            // One call instead of explode() and a callback, this runs for every script.
+            $parts = preg_split('~/+~', $full_path, -1, PREG_SPLIT_NO_EMPTY);
 
-            if ($parts === []) {
+            if ($parts === false || $parts === []) {
                 continue;
             }
 
             $node = &$tree;
-            $last = array_key_last($parts);
+            $last = count($parts) - 1;
 
             foreach ($parts as $i => $part) {
                 if ($i === $last) {
                     $node[$part] = $script['memory_consumption'];
                 } else {
-                    if (!isset($node[$part]) || !is_array($node[$part])) {
+                    if (!is_array($node[$part] ?? null)) {
                         $node[$part] = [];
                     }
 

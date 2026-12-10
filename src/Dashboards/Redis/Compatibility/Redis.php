@@ -146,13 +146,12 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
 
         $iterator = null;
 
+        // Whole batches, cheaper than a count() per key.
         while (false !== ($scan = $this->scan($iterator, $pattern, $count))) {
-            foreach ($scan as $key) {
-                $keys[] = $key;
+            array_push($keys, ...$scan);
 
-                if (count($keys) >= $limit) {
-                    return $keys;
-                }
+            if (count($keys) >= $limit) {
+                return array_slice($keys, 0, $limit);
             }
         }
 
@@ -319,15 +318,9 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
      * @throws RedisException
      */
     public function pipelineKeys(array $keys, bool $access = false): array {
-        $lua_script = file_get_contents(__DIR__.'/get_key_info.lua');
+        $script_sha = $this->keyInfoSha(fn (string $script): mixed => $this->script('load', $script));
 
-        if ($lua_script === false) {
-            return [];
-        }
-
-        $script_sha = $this->script('load', $lua_script);
-
-        if (!$script_sha) {
+        if ($script_sha === null) {
             return [];
         }
 

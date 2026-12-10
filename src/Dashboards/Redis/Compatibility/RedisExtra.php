@@ -22,6 +22,11 @@ trait RedisExtra {
     private ?array $modules_cache = null;
 
     /**
+     * SHA of get_key_info.lua, loaded once per connection.
+     */
+    private ?string $key_info_sha = null;
+
+    /**
      * Sizes from pipelineKeys(), a removed key comes back with TTL -2.
      *
      * @param array<int|string, mixed> $info
@@ -38,6 +43,28 @@ trait RedisExtra {
         }
 
         return $sizes;
+    }
+
+    /**
+     * Load get_key_info.lua once, $load returns its SHA.
+     *
+     * @param callable(string): mixed $load
+     */
+    protected function keyInfoSha(callable $load): ?string {
+        if ($this->key_info_sha !== null) {
+            return $this->key_info_sha;
+        }
+
+        static $script = null;
+        $script ??= (string) file_get_contents(__DIR__.'/get_key_info.lua');
+
+        if ($script === '') {
+            return null;
+        }
+
+        $sha = $load($script);
+
+        return $this->key_info_sha = is_string($sha) && $sha !== '' ? $sha : null;
     }
 
     protected function memoryUsageScript(): string {
@@ -58,7 +85,17 @@ trait RedisExtra {
             return [];
         }
 
-        return array_filter(array_combine($keys, $sizes), static fn (mixed $size): bool => $size >= 0);
+        $sizes = array_values($sizes);
+        $usage = [];
+
+        // A loop, not array_filter(), this runs for every key.
+        foreach (array_values($keys) as $i => $key) {
+            if (($sizes[$i] ?? -1) >= 0) {
+                $usage[$key] = $sizes[$i];
+            }
+        }
+
+        return $usage;
     }
 
     /**

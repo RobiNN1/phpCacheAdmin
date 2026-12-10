@@ -79,7 +79,10 @@ trait MemcachedKeysList {
         $filtered = [];
 
         foreach ($lines as $line) {
-            $exp = $this->lineField($line, 'exp');
+            $space = strpos($line, ' ');
+
+            // Inlined lineField(), this runs for every key.
+            $exp = $space !== false && substr_compare($line, ' exp=', $space, 5) === 0 ? (int) substr($line, $space + 5, 20) : $this->lineField($line, 'exp');
 
             if ($exp !== null && $exp !== -1 && $exp <= $now) {
                 $this->expired_keys++;
@@ -87,7 +90,6 @@ trait MemcachedKeysList {
             }
 
             if ($matcher !== null) {
-                $space = strpos($line, ' ');
                 $key = substr($line, 4, ($space === false ? strlen($line) : $space) - 4);
 
                 if (!$matcher(str_contains($key, '%') ? urldecode($key) : $key)) {
@@ -159,11 +161,15 @@ trait MemcachedKeysList {
         $start = $prefix === '' ? '' : $prefix.($this->servers[$this->current_server]['separator'] ?? ':');
         $sizes = [];
 
+        // Inlined lineKey() and lineField(), this runs for every key.
         foreach ($this->getAllKeys() as $line) {
-            $key = $this->lineKey($line);
+            $space = strpos($line, ' ');
+            $key = substr($line, 4, ($space === false ? strlen($line) : $space) - 4);
+            $key = str_contains($key, '%') ? urldecode($key) : $key;
 
             if ($start === '' || str_starts_with($key, $start)) {
-                $sizes[$key] = $this->lineField($line, 'size') ?? 0;
+                $position = $space === false ? false : strpos($line, ' size=', $space);
+                $sizes[$key] = $position === false ? 0 : (int) substr($line, $position + 6, 20);
             }
         }
 

@@ -231,6 +231,35 @@ final class HelpersTest extends TestCase {
         ];
     }
 
+    /**
+     * @param array<int, array<string, mixed>> $keys
+     * @param array<int, array<string, mixed>> $expected
+     */
+    #[DataProvider('sortKeysProvider')]
+    public function testSortOrderMatchesSortKeys(string $sortdir, string $sortcol, array $keys, array $expected): void {
+        Request::setGet('sortdir', $sortdir);
+        Request::setGet('sortcol', $sortcol);
+
+        $order = Helpers::sortOrder(static fn (string $column): array => array_map(static fn (array $key): mixed => $key['info'][$column], $keys));
+
+        $this->assertSame($expected, $order === null ? $keys : array_map(static fn (int $i): array => $keys[$i], $order));
+    }
+
+    public function testSortOrderIsNaturalAndKeepsTies(): void {
+        Request::setGet('sortdir', 'desc');
+        Request::setGet('sortcol', 'name');
+
+        $values = ['b9', 'a', 'b10', 'b9'];
+        $keys = array_map(static fn (string $value): array => ['info' => ['name' => $value]], $values);
+        $expected = array_map(static fn (array $key): string => $key['info']['name'], Helpers::sortKeys($keys));
+
+        $order = Helpers::sortOrder(static fn (string $column): array => $values);
+
+        $this->assertSame([2, 0, 3, 1], $order);
+        $this->assertSame($expected, array_map(static fn (int $i): string => $values[$i], (array) $order));
+        $this->assertNull(Helpers::sortOrder(static fn (string $column): ?array => null));
+    }
+
     public function testAlertEscapesHtmlInMessage(): void {
         $alert = Helpers::alert('Key "<script>alert(1)</script>" has been deleted.', 'success');
 

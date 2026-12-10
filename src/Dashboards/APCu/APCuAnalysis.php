@@ -44,16 +44,16 @@ trait APCuAnalysis {
      * @return array<string, mixed>
      */
     private function analysisTab(): array {
-        $entries = $this->entries();
-        $entries = is_array($entries) ? $entries : iterator_to_array($entries, false);
-
         $data = ['memory_map' => $this->memoryMap($this->smaInfo())];
 
-        if ($entries === []) {
+        // Read in chunks, a copy of a big cache takes too much memory.
+        $analysis = $this->analyzeKeys($this->entries());
+
+        if ($analysis === []) {
             return $data + ['analysis' => null, 'tab_message' => 'There are no keys to analyze.'];
         }
 
-        return $data + ['analysis' => $this->analyzeKeys($entries)];
+        return $data + ['analysis' => $analysis];
     }
 
     /**
@@ -160,11 +160,11 @@ trait APCuAnalysis {
     }
 
     /**
-     * @param array<int, array<string, mixed>> $entries
+     * @param iterable<int|string, array<string, mixed>> $entries
      *
      * @return array<string, mixed>
      */
-    public function analyzeKeys(array $entries): array {
+    public function analyzeKeys(iterable $entries): array {
         $separator = $this->separator();
         $time = time();
 

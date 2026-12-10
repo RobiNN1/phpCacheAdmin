@@ -454,26 +454,51 @@ class Helpers {
     }
 
     /**
+     * The order of sortKeys() from one value per row.
+     *
+     * @param callable(string): (array<int, int|string>|null) $values Values of the sorted column by position, null for an unknown column.
+     *
+     * @return array<int, int>|null Positions in the sorted order, null when the list stays as it is.
+     */
+    public static function sortOrder(callable $values): ?array {
+        [$column, $dir] = self::sortState();
+
+        if (strtolower($dir) === 'none' || strtolower($column) === 'none') {
+            return null;
+        }
+
+        $list = $values($column);
+
+        if ($list === null) {
+            return null;
+        }
+
+        // Like strnatcmp(), equal values keep their order.
+        $list = array_map(strval(...), $list);
+        strtolower($dir) === 'desc' ? arsort($list, SORT_NATURAL) : asort($list, SORT_NATURAL);
+
+        return array_keys($list);
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $keys
      *
      * @return array<int, array<string, mixed>>
      */
     public static function sortKeys(array $keys): array {
-        [$column, $dir] = self::sortState();
+        $order = self::sortOrder(static fn (string $column): array => array_map(static fn (array $key): mixed => $key['info'][$column] ?? '', $keys));
 
-        if (strtolower($dir) === 'none' || strtolower($column) === 'none') {
+        if ($order === null) {
             return $keys;
         }
 
-        usort($keys, static function (array $a, array $b) use ($dir, $column): int {
-            $a_val = (string) ($a['info'][$column] ?? '');
-            $b_val = (string) ($b['info'][$column] ?? '');
-            $comparison = strnatcmp($a_val, $b_val);
+        $sorted = [];
 
-            return strtolower($dir) === 'desc' ? -$comparison : $comparison;
-        });
+        foreach ($order as $i) {
+            $sorted[] = $keys[$i];
+        }
 
-        return $keys;
+        return $sorted;
     }
 
     /**

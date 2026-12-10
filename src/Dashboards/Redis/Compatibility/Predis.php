@@ -248,15 +248,9 @@ class Predis extends Client implements RedisCompatibilityInterface {
      * @return array<string, mixed>
      */
     public function pipelineKeys(array $keys, bool $access = false): array {
-        $lua_script = file_get_contents(__DIR__.'/get_key_info.lua');
+        $script_sha = $this->keyInfoSha(fn (string $script): mixed => $this->script('load', $script));
 
-        if ($lua_script === false) {
-            return [];
-        }
-
-        $script_sha = $this->script('load', $lua_script);
-
-        if (!$script_sha) {
+        if ($script_sha === null) {
             return [];
         }
 

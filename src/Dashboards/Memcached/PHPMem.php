@@ -31,6 +31,11 @@ class PHPMem {
     private ?string $server_version = null;
 
     /**
+     * Seconds getKeys() waits for a metadump of another request to end.
+     */
+    public int $metadump_wait = 5;
+
+    /**
      * @var array<string, mixed>|null
      */
     private ?array $default_stats = null;
@@ -344,9 +349,24 @@ class PHPMem {
      */
     public function getKeys(): array {
         if (version_compare($this->version(), '1.5.19', '>=')) {
-            $this->sendCommand("lru_crawler metadump all\r\n");
-            $lines = $this->readLines();
-            $last = rtrim((string) array_pop($lines), "\r"); // END/EN terminator
+            $deadline = hrtime(true) + $this->metadump_wait * 1_000_000_000;
+
+            while (true) {
+                $this->sendCommand("lru_crawler metadump all\r\n");
+                $lines = $this->readLines();
+                $last = rtrim((string) array_pop($lines), "\r"); // END/EN terminator
+
+                // Only one metadump can run at a time, others get BUSY.
+                if (!str_starts_with($last, 'BUSY') || hrtime(true) >= $deadline) {
+                    break;
+                }
+
+                usleep(100_000);
+            }
+
+            if (str_starts_with($last, 'BUSY')) {
+                throw new MemcachedException('The keys cannot be listed now, another metadump is still running ('.$last.'). Try again in a moment.');
+            }
 
             if ($last !== 'END' && $last !== 'EN') {
                 throw new MemcachedException('metadump failed: '.$last);

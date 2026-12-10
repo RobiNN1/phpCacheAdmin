@@ -216,12 +216,12 @@ trait RedisTrait {
         }
 
         return [
-            'keys'        => $keys_to_display,
-            'all_keys'    => $this->redis->databaseSize(),
+            'keys'         => $keys_to_display,
+            'all_keys'     => $this->redis->databaseSize(),
             'delete_scope' => $this->deleteScope(),
-            'paginator'   => $paginator->render(),
-            'view_key'    => Http::queryString(['s'], ['view' => 'key', 'key' => '__key__']),
-            'key_filters' => $filters->view(count($keys), ['minsize' => 'Memory (bytes)'], partial: $this->scan_partial),
+            'paginator'    => $paginator->render(),
+            'view_key'     => Http::queryString(['s'], ['view' => 'key', 'key' => '__key__']),
+            'key_filters'  => $filters->view(count($keys), ['minsize' => 'Memory (bytes)'], partial: $this->scan_partial),
         ];
     }
 

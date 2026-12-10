@@ -26,9 +26,22 @@ trait RealpathTrait {
     ];
 
     /**
+     * @var array{used: int, total: int, ttl: int, open_basedir: string, entries: array<string, mixed>}|null
+     */
+    private ?array $cache_info = null;
+
+    /**
      * @return array{used: int, total: int, ttl: int, open_basedir: string, entries: array<string, mixed>}
      */
     private function cacheInfo(): array {
+        // realpath_cache_get() copies the whole cache, so it is read once.
+        return $this->cache_info ??= $this->readCacheInfo();
+    }
+
+    /**
+     * @return array{used: int, total: int, ttl: int, open_basedir: string, entries: array<string, mixed>}
+     */
+    private function readCacheInfo(): array {
         if ($this->remote === null) {
             return [
                 'used'         => realpath_cache_size(),
@@ -67,9 +80,15 @@ trait RealpathTrait {
         }
 
         $paginator = new Paginator($keys, [['pp', ...$filters->params()], ['p' => '']]);
+        $rows = [];
+        $now = time();
+
+        foreach ($paginator->getPaginated() as $position => $key_name) {
+            $rows[$position] = $this->keyRow($key_name, $this->all_keys[$key_name], $now);
+        }
 
         return $this->template->render('dashboards/realpath', [
-            'keys'        => $paginator->getPaginated(),
+            'keys'        => $rows,
             'all_keys'    => count($this->all_keys),
             'paginator'   => $paginator->render(),
             'key_filters' => $filters->view(count($keys), ['type' => 'Kind'], null),
@@ -107,29 +126,67 @@ trait RealpathTrait {
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * Sorted matching paths, rows are built only for the shown page.
+     *
+     * @return array<int, string>
      */
     private function getAllKeys(): array {
-        $keys = [];
+        $paths = [];
         $filters = $this->keyFilters();
         $matcher = $filters->matcher();
+        $with_filters = $filters->active();
 
         $this->template->addGlobal('search_value', $filters->values['s']);
 
         foreach ($this->all_keys as $key_name => $key_data) {
-            if (($matcher === null || $matcher((string) $key_name)) && $filters->matches(['type' => $key_data['is_dir'] ? 'dir' : 'file'])) {
-                $keys[] = [
-                    'key'  => $key_name,
-                    'info' => [
-                        'title'    => $key_name,
-                        'realpath' => $key_data['realpath'],
-                        'is_dir'   => $key_data['is_dir'] ? 'true' : 'false',
-                        'ttl'      => $key_data['expires'] - time(),
-                    ],
-                ];
+            $key_name = (string) $key_name;
+
+            if (($matcher === null || $matcher($key_name)) && (!$with_filters || $filters->matches(['type' => $key_data['is_dir'] ? 'dir' : 'file']))) {
+                $paths[] = $key_name;
             }
         }
 
-        return Helpers::sortKeys($keys);
+        $now = time();
+        $order = Helpers::sortOrder(function (string $column) use ($paths, $now): ?array {
+            if (!in_array($column, ['title', 'realpath', 'is_dir', 'ttl'], true)) {
+                return null;
+            }
+
+            $values = [];
+
+            foreach ($paths as $path) {
+                $values[] = $this->keyRow($path, $this->all_keys[$path], $now)['info'][$column];
+            }
+
+            return $values;
+        });
+
+        if ($order === null) {
+            return $paths;
+        }
+
+        // In place, to save memory.
+        foreach ($order as $position => $i) {
+            $order[$position] = $paths[$i];
+        }
+
+        return $order;
+    }
+
+    /**
+     * @param array<string, mixed> $key_data One entry of realpath_cache_get().
+     *
+     * @return array<string, mixed>
+     */
+    private function keyRow(string $key_name, array $key_data, int $now): array {
+        return [
+            'key'  => $key_name,
+            'info' => [
+                'title'    => $key_name,
+                'realpath' => $key_data['realpath'],
+                'is_dir'   => $key_data['is_dir'] ? 'true' : 'false',
+                'ttl'      => $key_data['expires'] - $now,
+            ],
+        ];
     }
 }

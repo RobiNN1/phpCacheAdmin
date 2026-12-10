@@ -93,10 +93,8 @@ trait APCuTrait {
      */
     public function entries(?string $pattern = null): APCUIterator|array {
         if ($this->remote === null) {
-            $fields = APC_ITER_KEY | APC_ITER_TTL | APC_ITER_MEM_SIZE | APC_ITER_NUM_HITS | APC_ITER_ATIME | APC_ITER_CTIME;
-
             // Larger chunks than the default 100 lock the cache less often.
-            return new APCUIterator($pattern, $fields, 1000, APC_LIST_ACTIVE);
+            return new APCUIterator($pattern, $this->entryFields(), 1000, APC_LIST_ACTIVE);
         }
 
         $entries = (array) ($this->remote->fetched('apcu')['keys'] ?? []);
@@ -106,6 +104,13 @@ trait APCuTrait {
         }
 
         return array_values(array_filter($entries, static fn (array $item): bool => preg_match($pattern, (string) ($item['key'] ?? '')) === 1));
+    }
+
+    /**
+     * Every field the key list and the filters read from an entry.
+     */
+    private function entryFields(): int {
+        return APC_ITER_KEY | APC_ITER_TTL | APC_ITER_MEM_SIZE | APC_ITER_NUM_HITS | APC_ITER_ATIME | APC_ITER_CTIME;
     }
 
     public function apcuVersion(): string {
@@ -159,8 +164,9 @@ trait APCuTrait {
             }
         }
 
+        $filters = $this->keyFilters();
+
         if (KeyNamespaces::shown()) {
-            $filters = $this->keyFilters();
             $this->template->addGlobal('search_value', $filters->values['s']);
             KeyNamespaces::alertInvalidSearch($filters);
 
@@ -173,34 +179,62 @@ trait APCuTrait {
             ];
         }
 
-        $keys = $this->getAllKeys();
+        // The export needs every entry.
+        if (!isset($_GET['export_btn']) && !$this->isRemote()) {
+            $sort_column = (string) Http::get('sortcol', 'none');
+            ['names' => $names, 'values' => $values] = $this->keyNames($sort_column);
 
-        if ($this->filter_error !== null) {
-            Helpers::alert($this->filter_error, 'error');
+            if ($this->filter_error !== null) {
+                Helpers::alert($this->filter_error, 'error');
+            }
+
+            if ($sort_column === 'link_title') {
+                $keys = Helpers::sortBeforePaginate($names, ['link_title' => true]);
+            } elseif ($this->sortField($sort_column) !== null) {
+                // Sorted positions turned back into names in place, to save memory.
+                $keys = Helpers::sortBeforePaginate(array_keys($values), [$sort_column => static fn (int $i): int => $values[$i]]);
+                unset($values);
+
+                foreach ($keys as $position => $i) {
+                    $keys[$position] = $names[$i];
+                }
+            } else {
+                $keys = $names;
+            }
+
+            unset($names, $values);
+            $matching = count($keys);
+            $paginator = new Paginator($keys, [['pp', 'view', ...$filters->params()], ['p' => '']]);
+            $paginated_keys = $this->entriesOf($paginator->getPaginated());
+        } else {
+            $keys = $this->getAllKeys();
+
+            if ($this->filter_error !== null) {
+                Helpers::alert($this->filter_error, 'error');
+            }
+
+            if (isset($_GET['export_btn']) && !$this->isRemote()) {
+                $export_keys = array_map(static fn (array $item): array => [
+                    'key'  => $item['key'],
+                    'info' => ['ttl' => (int) ($item['ttl'] ?? 0)],
+                ], $keys);
+
+                Helpers::export($export_keys, 'apcu_backup', static fn (string $key): string => base64_encode(serialize(apcu_fetch($key))));
+            }
+
+            $keys = Helpers::sortBeforePaginate($keys, [
+                'link_title'         => static fn (array $item): string => (string) ($item['key'] ?? ''),
+                'bytes_size'         => static fn (array $item): int => (int) ($item['mem_size'] ?? 0),
+                'number_hits'        => static fn (array $item): int => (int) ($item['num_hits'] ?? 0),
+                'timediff_last_used' => static fn (array $item): int => (int) ($item['access_time'] ?? 0),
+                'time_created'       => static fn (array $item): int => (int) ($item['creation_time'] ?? 0),
+                'ttl'                => static fn (array $item): int => (int) ($item['ttl'] ?? 0),
+            ]);
+
+            $matching = count($keys);
+            $paginator = new Paginator($keys, [['pp', 'view', ...$filters->params()], ['p' => '']]);
+            $paginated_keys = $paginator->getPaginated();
         }
-
-        if (isset($_GET['export_btn']) && !$this->isRemote()) {
-            $export_keys = array_map(static fn (array $item): array => [
-                'key'  => $item['key'],
-                'info' => ['ttl' => (int) ($item['ttl'] ?? 0)],
-            ], $keys);
-
-            Helpers::export($export_keys, 'apcu_backup', static fn (string $key): string => base64_encode(serialize(apcu_fetch($key))));
-        }
-
-        $keys = Helpers::sortBeforePaginate($keys, [
-            'link_title'         => static fn (array $item): string => (string) ($item['key'] ?? ''),
-            'bytes_size'         => static fn (array $item): int => (int) ($item['mem_size'] ?? 0),
-            'number_hits'        => static fn (array $item): int => (int) ($item['num_hits'] ?? 0),
-            'timediff_last_used' => static fn (array $item): int => (int) ($item['access_time'] ?? 0),
-            'time_created'       => static fn (array $item): int => (int) ($item['creation_time'] ?? 0),
-            'ttl'                => static fn (array $item): int => (int) ($item['ttl'] ?? 0),
-        ]);
-
-        $filters = $this->keyFilters();
-        $matching = count($keys);
-        $paginator = new Paginator($keys, [['pp', 'view', ...$filters->params()], ['p' => '']]);
-        $paginated_keys = $paginator->getPaginated();
 
         if (Http::get('view', Config::get('listview', 'table')) === 'tree') {
             $keys_to_display = $this->keysTreeView($paginated_keys);

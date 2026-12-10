@@ -132,13 +132,12 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         foreach ($this->nodes as $node) {
             $iterator = null;
 
+            // Whole batches, cheaper than a count() per key.
             while (false !== ($scan = $this->scan($iterator, $node, $pattern, $count))) {
-                foreach ($scan as $key) {
-                    $keys[] = $key;
+                array_push($keys, ...$scan);
 
-                    if (count($keys) >= $limit) {
-                        return $keys;
-                    }
+                if (count($keys) >= $limit) {
+                    return array_slice($keys, 0, $limit);
                 }
             }
         }
@@ -320,21 +319,18 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      * @throws RedisClusterException
      */
     public function pipelineKeys(array $keys, bool $access = false): array {
-        $lua_script = file_get_contents(__DIR__.'/../get_key_info.lua');
+        // Every master needs the script, the key can live on any of them.
+        $script_sha = $this->keyInfoSha(function (string $script): ?string {
+            $sha = null;
 
-        if ($lua_script === false) {
-            return [];
-        }
-
-        foreach ($this->nodes as $master) {
-            $sha = $this->script($master, 'load', $lua_script);
-
-            if ($sha) {
-                $script_sha = $sha;
+            foreach ($this->nodes as $master) {
+                $sha = $this->script($master, 'load', $script) ?: $sha;
             }
-        }
 
-        if (empty($script_sha)) {
+            return $sha;
+        });
+
+        if ($script_sha === null) {
             return [];
         }
 

@@ -44,6 +44,17 @@ final class KeyFiltersTest extends TestCase {
         $this->assertSame('', (new KeyFilters(['type'], ['hash' => 'Hash']))->values['type']);
     }
 
+    public function testOnlyType(): void {
+        Request::get(['type' => 'hash', 's' => 'user']);
+        $this->assertTrue((new KeyFilters(['type', 'noexp'], ['hash' => 'Hash']))->onlyType());
+
+        Request::get(['type' => 'hash', 'noexp' => '1']);
+        $this->assertFalse((new KeyFilters(['type', 'noexp'], ['hash' => 'Hash']))->onlyType());
+
+        Request::get(['noexp' => '1']);
+        $this->assertFalse((new KeyFilters(['type', 'noexp'], ['hash' => 'Hash']))->onlyType());
+    }
+
     public function testMatchModes(): void {
         Request::get(['s' => 'User.']);
         $contains = (new KeyFilters([]))->matcher();

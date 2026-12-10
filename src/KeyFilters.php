@@ -79,6 +79,23 @@ class KeyFilters {
     }
 
     /**
+     * Only the type filter is set, a server can filter by type itself.
+     */
+    public function onlyType(): bool {
+        if ($this->values['type'] === '') {
+            return false;
+        }
+
+        foreach (self::DEFAULTS as $name => $default) {
+            if ($name !== 'type' && $this->values[$name] !== $default) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Whether the list is narrowed down at all.
      */
     public function narrowed(): bool {

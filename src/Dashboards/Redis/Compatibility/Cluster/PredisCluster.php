@@ -315,19 +315,17 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      * @return array<string, mixed>
      */
     public function pipelineKeys(array $keys, bool $access = false): array {
-        $lua_script = file_get_contents(__DIR__.'/../get_key_info.lua');
+        $script_sha = $this->keyInfoSha(function (string $script): mixed {
+            $sha = null;
 
-        if ($lua_script === false) {
-            return [];
-        }
+            foreach ($this->nodes as $node) {
+                $sha = $node->script('load', $script);
+            }
 
-        $script_sha = null;
+            return $sha;
+        });
 
-        foreach ($this->nodes as $node) {
-            $script_sha = $node->script('load', $lua_script);
-        }
-
-        if (empty($script_sha)) {
+        if ($script_sha === null) {
             return [];
         }
 

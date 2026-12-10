@@ -18,7 +18,8 @@ use RobiNN\Pca\Value;
 
 trait APCuKeyView {
     private function getKeySize(string $key): int {
-        $iterator = new APCUIterator('/^'.preg_quote($key, '/').'$/', APC_ITER_MEM_SIZE, 0, APC_LIST_ACTIVE);
+        // An array matches the exact key, faster than a regex.
+        $iterator = new APCUIterator([$key], APC_ITER_MEM_SIZE, 1, APC_LIST_ACTIVE);
 
         return $iterator->valid() ? $iterator->current()['mem_size'] : 0;
     }

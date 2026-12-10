@@ -43,15 +43,7 @@ trait APCuKeysList {
         $keys = [];
 
         foreach ($entries as $item) {
-            $ttl = (int) ($item['ttl'] ?? 0);
-            $meta = [
-                'ttl'  => $ttl === 0 ? -1 : max(0, (int) ($item['creation_time'] ?? 0) + $ttl - $now),
-                'size' => (int) ($item['mem_size'] ?? 0),
-                'read' => (int) ($item['num_hits'] ?? 0) > 0,
-                'idle' => $now - (int) ($item['access_time'] ?? $now),
-            ];
-
-            if ($filters->matches($meta)) {
+            if ($this->entryMatches($item, $filters, $now)) {
                 $keys[] = $item;
             }
         }
@@ -60,34 +52,144 @@ trait APCuKeysList {
     }
 
     /**
-     * Key => size inside the prefix, with the search and filters.
-     *
-     * @return array<int|string, int>
+     * @param array<string, mixed> $item
      */
-    private function namespaceKeys(string $prefix): array {
+    private function entryMatches(array $item, KeyFilters $filters, int $now): bool {
+        $ttl = (int) ($item['ttl'] ?? 0);
+        $left = (int) max(0, (int) ($item['creation_time'] ?? 0) + $ttl - $now);
+
+        return $filters->matches([
+            'ttl'  => $ttl === 0 ? -1 : $left,
+            'size' => (int) ($item['mem_size'] ?? 0),
+            'read' => (int) ($item['num_hits'] ?? 0) > 0,
+            'idle' => $now - (int) ($item['access_time'] ?? $now),
+        ]);
+    }
+
+    /**
+     * Entry field and APC_ITER_* flag of a sortable column.
+     *
+     * @return array{0: string, 1: int}|null
+     */
+    private function sortField(string $column): ?array {
+        return match ($column) {
+            'bytes_size' => ['mem_size', APC_ITER_MEM_SIZE],
+            'number_hits' => ['num_hits', APC_ITER_NUM_HITS],
+            'timediff_last_used' => ['access_time', APC_ITER_ATIME],
+            'time_created' => ['creation_time', APC_ITER_CTIME],
+            'ttl' => ['ttl', APC_ITER_TTL],
+            default => null,
+        };
+    }
+
+    /**
+     * Matching key names with the values of the sorted column, full entries are read only for the shown page.
+     *
+     * @return array{names: array<int, string>, values: array<int, int>}
+     */
+    private function keyNames(string $sort_column): array {
+        $filters = $this->keyFilters();
+        $this->template->addGlobal('search_value', $filters->values['s']);
+
+        $pattern = $filters->pattern();
+        $this->filter_error = $filters->error;
+        $sort = $this->sortField($sort_column);
+        $with_filters = $filters->active();
+        $fields = $with_filters ? $this->entryFields() : APC_ITER_KEY | ($sort[1] ?? 0);
+        $now = time();
+        $names = [];
+        $values = [];
+
+        foreach (new APCUIterator($pattern, $fields, 1000, APC_LIST_ACTIVE) as $item) {
+            if ($with_filters && !$this->entryMatches($item, $filters, $now)) {
+                continue;
+            }
+
+            $names[] = (string) $item['key'];
+
+            if ($sort !== null) {
+                $values[] = (int) ($item[$sort[0]] ?? 0);
+            }
+        }
+
+        return ['names' => $names, 'values' => $values];
+    }
+
+    /**
+     * Full entries of the given keys, in the same order.
+     *
+     * @param array<int, string> $names
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function entriesOf(array $names): array {
+        if ($names === []) {
+            return [];
+        }
+
+        $entries = [];
+
+        // An array matches exact keys, not regexes.
+        foreach (new APCUIterator(array_values($names), $this->entryFields(), 1000, APC_LIST_ACTIVE) as $item) {
+            $entries[(string) $item['key']] = $item;
+        }
+
+        $ordered = [];
+
+        foreach ($names as $name) {
+            if (isset($entries[$name])) {
+                $ordered[] = $entries[$name];
+            }
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * Key => size of the matching keys inside the prefix.
+     *
+     * @return iterable<int|string, int>
+     */
+    private function namespaceKeys(string $prefix): iterable {
         $start = $prefix === '' ? '' : $prefix.$this->separator();
         $filters = $this->keyFilters();
+        $matcher = $filters->matcher();
+        $this->filter_error = $filters->error;
 
         if (!$filters->active()) {
-            /** @var array<int|string, int>|null $sizes */
-            $sizes = $this->remote === null ? $this->localKeySizes($start) : $this->remote->fetched('apcu')['key_sizes'] ?? null;
+            if ($this->remote === null) {
+                $pattern = $start === '' ? null : '/^'.preg_quote($start, '/').'/';
 
+                foreach (new APCUIterator($pattern, APC_ITER_KEY | APC_ITER_MEM_SIZE, 1000, APC_LIST_ACTIVE) as $item) {
+                    if ($matcher === null || $matcher((string) $item['key'])) {
+                        yield $item['key'] => (int) $item['mem_size'];
+                    }
+                }
+
+                return;
+            }
+
+            /** @var array<int|string, int>|null $sizes */
+            $sizes = $this->remote->fetched('apcu')['key_sizes'] ?? null;
+
+            // Already matched by pca-remote.php.
             if (is_array($sizes)) {
-                return $this->searchSizes($sizes, $filters);
+                yield from $matcher === null ? $sizes : array_filter($sizes, static fn (int|string $key): bool => $matcher((string) $key), ARRAY_FILTER_USE_KEY);
+
+                return;
             }
         }
 
-        $sizes = [];
+        $now = time();
+        $with_filters = $filters->active();
 
-        foreach ($this->getAllKeys() as $item) {
+        foreach ($this->entries($filters->pattern()) as $item) {
             $key = (string) $item['key'];
 
-            if ($start === '' || str_starts_with($key, $start)) {
-                $sizes[$key] = (int) ($item['mem_size'] ?? 0);
+            if (($start === '' || str_starts_with($key, $start)) && (!$with_filters || $this->entryMatches($item, $filters, $now))) {
+                yield $key => (int) ($item['mem_size'] ?? 0);
             }
         }
-
-        return $sizes;
     }
 
     /**
@@ -104,46 +206,23 @@ trait APCuKeysList {
     }
 
     /**
-     * @return array<int|string, int>
-     */
-    private function localKeySizes(string $start): array {
-        $pattern = $start === '' ? null : '/^'.preg_quote($start, '/').'/';
-        $sizes = [];
-
-        foreach (new APCUIterator($pattern, APC_ITER_KEY | APC_ITER_MEM_SIZE, 1000, APC_LIST_ACTIVE) as $item) {
-            $sizes[$item['key']] = $item['mem_size'];
-        }
-
-        return $sizes;
-    }
-
-    /**
-     * The sizes are already inside the prefix, matched by APCu or by pca-remote.php.
-     *
-     * @param array<int|string, int> $sizes
-     *
-     * @return array<int|string, int>
-     */
-    private function searchSizes(array $sizes, KeyFilters $filters): array {
-        $matcher = $filters->matcher();
-        $this->filter_error = $filters->error;
-
-        if ($matcher === null) {
-            return $sizes;
-        }
-
-        return array_filter($sizes, static fn (int|string $key): bool => $matcher((string) $key), ARRAY_FILTER_USE_KEY);
-    }
-
-    /**
      * One request reads the whole level.
      *
      * @return array<string, mixed>
      */
     public function namespaceStep(string $prefix, int $keys_limit): array {
-        $sizes = $this->namespaceKeys($prefix);
+        $scanned = 0;
+        $sizes = (function () use ($prefix, &$scanned): iterable {
+            foreach ($this->namespaceKeys($prefix) as $key => $size) {
+                $scanned++;
 
-        return ['cursor' => '0', 'scanned' => count($sizes)] + KeyNamespaces::group($sizes, $prefix, $this->separator(), $keys_limit);
+                yield $key => $size;
+            }
+        })();
+
+        $group = KeyNamespaces::group($sizes, $prefix, $this->separator(), $keys_limit);
+
+        return ['cursor' => '0', 'scanned' => $scanned] + $group;
     }
 
     /**
@@ -154,7 +233,8 @@ trait APCuKeysList {
     private function deleteNamespaceStep(string $namespace): array {
         $deleted = 0;
 
-        foreach (array_keys($this->namespaceKeys($namespace)) as $key) {
+        // Collected first, deleting while iterating could skip keys.
+        foreach (array_keys(iterator_to_array($this->namespaceKeys($namespace))) as $key) {
             $deleted += apcu_delete((string) $key) ? 1 : 0;
         }
 

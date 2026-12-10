@@ -50,6 +50,13 @@ trait RedisAnalysis {
         '/(?<![A-Za-z0-9])\d+(?![A-Za-z])/'                                 => '{id}',
     ];
 
+    /**
+     * Part => pattern cache of partPattern().
+     *
+     * @var array<string, string>
+     */
+    private array $part_patterns = [];
+
     private int $big_key_bytes = 1_048_576; // 1 MB
 
     private int $huge_key_bytes = 10_485_760; // 10 MB
@@ -194,17 +201,39 @@ trait RedisAnalysis {
         $parts = $separator !== '' ? explode($separator, $key) : [$key];
 
         foreach ($parts as $i => $part) {
+            $parts[$i] = $this->part_patterns[$part] ?? $this->partPattern($part);
+        }
+
+        return implode($separator, $parts);
+    }
+
+    /**
+     * Pattern of one key part, every part except plain numbers is cached.
+     */
+    private function partPattern(string $part): string {
+        // {uuid} and {hash} need at least 16 characters, {date} and {id} need a digit.
+        if (strlen($part) < 16 && ctype_digit($part)) {
+            return '{id}';
+        }
+
+        $pattern = $part;
+
+        if (strlen($part) >= 16 || strpbrk($part, '0123456789') !== false) {
             foreach ($this->pattern_tokens as $regex => $token) {
                 $replaced = preg_replace($regex, $token, $part);
 
                 if ($replaced !== $part) {
-                    $parts[$i] = $replaced;
+                    $pattern = $replaced;
                     break;
                 }
             }
         }
 
-        return implode($separator, $parts);
+        if (count($this->part_patterns) < 10_000) {
+            $this->part_patterns[$part] = $pattern;
+        }
+
+        return $pattern;
     }
 
     /**

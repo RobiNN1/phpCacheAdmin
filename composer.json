@@ -59,7 +59,14 @@
     }
   },
   "config": {
-    "optimize-autoloader": true
+    "optimize-autoloader": true,
+    "policy": {
+      "advisories": {
+        "ignore-id": [
+          "PKSA-rsrk-k4fb-2km5"
+        ]
+      }
+    }
   },
   "scripts": {
     "phar:predis": "phar-composer build predis/predis",

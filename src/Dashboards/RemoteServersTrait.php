@@ -83,6 +83,11 @@ trait RemoteServersTrait {
     private function serversGlobals(): void {
         $this->template->addGlobal('servers', Helpers::serverSelector($this->servers, $this->current_server));
 
+        if (count($this->servers) > 1) {
+            $server = $this->servers[$this->current_server];
+            $this->template->addGlobal('title_server', (string) ($server['name'] ?? $server['host'] ?? ''));
+        }
+
         if ($this->isRemote()) {
             $this->template->addGlobal('readonly', true); // Hides the same actions the read-only mode does.
         }

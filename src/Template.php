@@ -35,6 +35,7 @@ class Template {
         'server_readonly' => false,
         'server_color'    => '',
         'server_name'     => '',
+        'title_server'    => '',
         'alerts'          => '',
         'side'            => '',
         'servers'         => '',

@@ -55,67 +55,40 @@ class APCuDashboard implements DashboardInterface {
     }
 
     public function ajax(): string {
-        if (isset($_GET['panels'])) {
-            try {
-                $this->loadRemote('apcu');
-            } catch (DashboardException $e) {
-                return Helpers::getPanelsJson(['error' => $e->getMessage()]);
-            }
+        // The namespaces go before the key view, ajax() also gets the view=namespaces of the page URL.
+        return Helpers::ajaxRoute([
+            'panels'          => function (): string {
+                try {
+                    $this->loadRemote('apcu');
+                } catch (DashboardException $e) {
+                    return Helpers::getPanelsJson(['error' => $e->getMessage()]);
+                }
 
-            return Helpers::getPanelsJson($this->getPanelsData());
-        }
+                return Helpers::getPanelsJson($this->getPanelsData());
+            },
+            'namespaces'      => function (): string {
+                $prefix = (string) Http::get('namespaces', '', true);
 
-        // Before the check below, ajax() gets the view=namespaces of the page URL.
-        if (isset($_GET['namespaces'])) {
-            $prefix = (string) Http::get('namespaces', '', true);
+                try {
+                    $this->loadRemote('apcu', ['keys'], $this->namespaceRemoteParams($prefix));
+                } catch (DashboardException $e) {
+                    return KeyNamespaces::error($e->getMessage());
+                }
 
-            try {
-                $this->loadRemote('apcu', ['keys'], $this->namespaceRemoteParams($prefix));
-            } catch (DashboardException $e) {
-                return KeyNamespaces::error($e->getMessage());
-            }
-
-            $keys_limit = min(KeyNamespaces::KEYS_LIMIT, max(0, Http::get('nskeys', KeyNamespaces::KEYS_LIMIT)));
-
-            return KeyNamespaces::json($this->namespaceStep($prefix, $keys_limit));
-        }
-
-        if (isset($_GET['deletenamespace'])) {
-            if ($this->isRemote()) {
-                return KeyNamespaces::error('A remote server can only be monitored.');
-            }
-
-            return KeyNamespaces::delete(fn (string $namespace): array => $this->deleteNamespaceStep($namespace));
-        }
-
-        // pca-remote.php never returns the values.
-        if ((isset($_GET['view']) || isset($_GET['deleteall']) || isset($_GET['delete'])) && $this->isRemote()) {
-            return $this->remoteActionError();
-        }
-
-        if (isset($_GET['view'], $_GET['key'])) {
-            return $this->viewKey();
-        }
-
-        if (isset($_GET['deleteall'])) {
-            if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
-                return Helpers::alert('Invalid CSRF token.', 'error');
-            }
-
-            if (apcu_clear_cache()) {
-                return Helpers::alert('Cache has been cleaned.', 'success');
-            }
-        }
-
-        if (isset($_GET['delete'])) {
-            if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
-                return Helpers::alert('Invalid CSRF token.', 'error');
-            }
-
-            return Helpers::deleteKey(static fn (string $key): bool => apcu_delete($key));
-        }
-
-        return '';
+                return KeyNamespaces::json($this->namespaceStep($prefix, KeyNamespaces::keysLimit()));
+            },
+            'deletenamespace' => fn (): string => $this->isRemote()
+                ? KeyNamespaces::error('A remote server can only be monitored.')
+                : KeyNamespaces::delete($this->deleteNamespaceStep(...)),
+            // pca-remote.php never returns the values.
+            'view,key'        => fn (): string => $this->localOnly($this->viewKey(...)),
+            'deleteall'       => fn (): string => $this->localOnly(fn (): string => Csrf::protect(
+                static fn (): string => apcu_clear_cache() ? Helpers::alert('Cache has been cleaned.', 'success') : ''
+            )),
+            'delete'          => fn (): string => $this->localOnly(fn (): string => Csrf::protect(
+                static fn (): string => Helpers::deleteKey(static fn (string $key): bool => apcu_delete($key))
+            )),
+        ]);
     }
 
     public function dashboard(): string {

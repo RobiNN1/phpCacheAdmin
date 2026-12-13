@@ -79,6 +79,13 @@ class KeyNamespaces {
     }
 
     /**
+     * How many keys a namespace request may still list (nskeys), at most KEYS_LIMIT.
+     */
+    public static function keysLimit(): int {
+        return min(self::KEYS_LIMIT, max(0, Http::get('nskeys', self::KEYS_LIMIT)));
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public static function json(array $data): string {

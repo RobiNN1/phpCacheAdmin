@@ -356,4 +356,32 @@ final class HelpersTest extends TestCase {
         $this->assertNull(Helpers::serverColor(null));
         $this->assertNull(Helpers::serverColor(''));
     }
+
+    protected function tearDown(): void {
+        parent::tearDown();
+
+        Request::unsetGet('ajax', 'view', 'key', 'namespaces');
+    }
+
+    public function testAjaxRouteRunsTheFirstMatchingRoute(): void {
+        Request::get([...$_GET, 'ajax' => '', 'view' => 'namespaces', 'namespaces' => 'user']);
+
+        $this->assertSame('namespaces', Helpers::ajaxRoute([
+            'panels'     => static fn (): string => 'panels',
+            'namespaces' => static fn (): string => 'namespaces',
+            'view'       => static fn (): string => 'view',
+        ]));
+    }
+
+    public function testAjaxRouteNeedsAllJoinedParams(): void {
+        Request::get([...$_GET, 'ajax' => '', 'view' => 'namespaces']);
+
+        $this->assertSame('', Helpers::ajaxRoute(['view,key' => static fn (): string => 'key']));
+    }
+
+    public function testAjaxRouteWithJoinedParams(): void {
+        Request::get([...$_GET, 'ajax' => '', 'view' => 'key', 'key' => 'user:1']);
+
+        $this->assertSame('key', Helpers::ajaxRoute(['view,key' => static fn (): string => 'key']));
+    }
 }

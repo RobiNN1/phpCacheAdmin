@@ -575,6 +575,40 @@ class Helpers {
     }
 
     /**
+     * The error in the format the ajax request expects (namespaces, panels and metrics read JSON).
+     */
+    public static function ajaxError(string $message): string {
+        if (isset($_GET['namespaces']) || isset($_GET['deletenamespace'])) {
+            return KeyNamespaces::error($message);
+        }
+
+        if (isset($_GET['panels']) || isset($_GET['metrics'])) {
+            if (!headers_sent()) {
+                header('Content-Type: application/json');
+            }
+
+            return self::ajaxJson(['error' => $message]);
+        }
+
+        return self::alert($message, 'error');
+    }
+
+    /**
+     * Runs the handler of the first route whose query parameters are all set, so the order matters.
+     *
+     * @param array<string, callable(): string> $routes Keyed by the parameter, or several joined with a comma.
+     */
+    public static function ajaxRoute(array $routes): string {
+        foreach ($routes as $params => $handler) {
+            if (array_diff(explode(',', $params), array_keys($_GET)) === []) {
+                return $handler();
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * @param array<int|string, mixed> $data
      */
     public static function ajaxJson(array $data, int $flags = 0): string {

@@ -14,7 +14,6 @@ use RobiNN\Pca\Dashboards\DashboardInterface;
 use RobiNN\Pca\Dashboards\RemoteServersTrait;
 use RobiNN\Pca\Dashboards\TabsTrait;
 use RobiNN\Pca\Helpers;
-use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
 
 class RealpathDashboard implements DashboardInterface {
@@ -60,21 +59,13 @@ class RealpathDashboard implements DashboardInterface {
     }
 
     public function ajax(): string {
-        if (isset($_GET['deleteall']) && $this->isRemote()) {
-            return $this->remoteActionError();
-        }
+        return Helpers::ajaxRoute([
+            'deleteall' => fn (): string => $this->localOnly(fn (): string => Csrf::protect(static function (): string {
+                clearstatcache(true);
 
-        if (isset($_GET['deleteall'])) {
-            if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
-                return Helpers::alert('Invalid CSRF token.', 'error');
-            }
-
-            clearstatcache(true);
-
-            return Helpers::alert('Cache has been cleaned.', 'success');
-        }
-
-        return '';
+                return Helpers::alert('Cache has been cleaned.', 'success');
+            })),
+        ]);
     }
 
     public function dashboard(): string {

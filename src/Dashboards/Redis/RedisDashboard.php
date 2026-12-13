@@ -148,80 +148,26 @@ class RedisDashboard implements DashboardInterface {
         try {
             $this->redis = $this->connect($this->servers[$this->current_server]);
 
-            if (isset($_GET['panels'])) {
-                return Helpers::getPanelsJson($this->getPanelsData());
-            }
-
-            if (isset($_GET['metrics'])) {
-                return (new RedisMetrics($this->redis, $this->servers, $this->current_server))->collectAndRespond();
-            }
-
-            if (isset($_GET['pubsub'])) {
-                return $this->pubSubAjax();
-            }
-
-            if (isset($_GET['profiler'])) {
-                return $this->profilerAjax();
-            }
-
-            if (isset($_GET['console'])) {
-                return $this->consoleAjax();
-            }
-
-            if (isset($_GET['commands'])) {
-                return $this->template->render('dashboards/redis/commands_table', $this->commandsTab());
-            }
-
-            if (isset($_GET['view'], $_GET['key'])) {
-                return $this->viewKey();
-            }
-
-            if (isset($_GET['namespaces'])) {
-                $keys_limit = min(KeyNamespaces::KEYS_LIMIT, max(0, Http::get('nskeys', KeyNamespaces::KEYS_LIMIT)));
-
-                return KeyNamespaces::json($this->namespaceStep((string) Http::get('namespaces', '', true), (string) Http::get('nscursor', '0', true), $keys_limit));
-            }
-
-            if (isset($_GET['deletenamespace'])) {
-                return KeyNamespaces::delete(fn (string $namespace, string $cursor): array => $this->deleteNamespaceStep($namespace, $cursor));
-            }
-
-            if (isset($_GET['deleteall'])) {
-                if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
-                    return Helpers::alert('Invalid CSRF token.', 'error');
-                }
-
-                return $this->deleteAllKeys();
-            }
-
-            if (isset($_GET['delete'])) {
-                if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
-                    return Helpers::alert('Invalid CSRF token.', 'error');
-                }
-
-                return Helpers::deleteKey(function (string $key): bool {
+            return Helpers::ajaxRoute([
+                'panels'          => fn (): string => Helpers::getPanelsJson($this->getPanelsData()),
+                'metrics'         => fn (): string => (new RedisMetrics($this->redis, $this->servers, $this->current_server))->collectAndRespond(),
+                'pubsub'          => $this->pubSubAjax(...),
+                'profiler'        => $this->profilerAjax(...),
+                'console'         => $this->consoleAjax(...),
+                'commands'        => fn (): string => $this->template->render('dashboards/redis/commands_table', $this->commandsTab()),
+                'view,key'        => $this->viewKey(...),
+                'namespaces'      => fn (): string => KeyNamespaces::json($this->namespaceStep((string) Http::get('namespaces', '', true), (string) Http::get('nscursor', '0', true), KeyNamespaces::keysLimit())),
+                'deletenamespace' => fn (): string => KeyNamespaces::delete($this->deleteNamespaceStep(...)),
+                'deleteall'       => fn (): string => Csrf::protect($this->deleteAllKeys(...)),
+                'delete'          => fn (): string => Csrf::protect(fn (): string => Helpers::deleteKey(function (string $key): bool {
                     $delete_key = $this->redis->del($key);
 
                     return is_int($delete_key) && $delete_key > 0;
-                });
-            }
+                })),
+            ]);
         } catch (DashboardException|Exception $e) {
-            if (isset($_GET['namespaces']) || isset($_GET['deletenamespace'])) {
-                return KeyNamespaces::error($e->getMessage());
-            }
-
-            if (isset($_GET['panels']) || isset($_GET['metrics'])) {
-                if (!headers_sent()) {
-                    header('Content-Type: application/json');
-                }
-
-                return Helpers::ajaxJson(['error' => $e->getMessage()]);
-            }
-
-            return Helpers::alert($e->getMessage(), 'error');
+            return Helpers::ajaxError($e->getMessage());
         }
-
-        return '';
     }
 
     public function dashboard(): string {

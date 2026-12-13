@@ -93,8 +93,13 @@ trait RemoteServersTrait {
         }
     }
 
-    private function remoteActionError(): string {
-        return Helpers::alert('A remote server can only be monitored.', 'error');
+    /**
+     * Runs an action that needs this server (the values, deleting), a remote one can only be monitored.
+     *
+     * @param callable(): string $action
+     */
+    private function localOnly(callable $action): string {
+        return $this->isRemote() ? Helpers::alert('A remote server can only be monitored.', 'error') : $action();
     }
 
     private function errorAlert(DashboardException $e): string {

@@ -40,9 +40,6 @@ class ServerDashboard implements DashboardInterface {
             return $this->phpInfo();
         }
 
-        return $this->template->render('dashboards/server', [
-            'panels'     => $this->panels(),
-            'extensions' => get_loaded_extensions(),
-        ]);
+        return $this->template->render('dashboards/server', $this->serverData());
     }
 }

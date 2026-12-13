@@ -23,37 +23,38 @@ trait ServerResources {
     private ?array $cpu_sample = null;
 
     /**
-     * @return array{title: string, data: array<int|string, mixed>}
+     * CPU, RAM and disk of the machine, what this system can tell.
+     *
+     * @return array<int, array{label: string, value: string, note: string, percent: float|null}>
      */
-    private function resourcesPanel(): array {
+    private function resourceTiles(): array {
         $stats = $this->cachedStats();
-        $data = [];
+        $tiles = [];
 
-        $cpu = $stats['cpu'] ?? null;
-
-        if (is_int($cpu)) {
-            $data[] = ['CPU usage', $cpu.'%', $cpu];
+        if (is_int($stats['cpu'] ?? null)) {
+            $tiles[] = ['label' => 'CPU usage', 'value' => $stats['cpu'].'%', 'note' => 'all cores', 'percent' => (float) $stats['cpu']];
         }
 
-        $memory = $stats['memory'] ?? null;
+        foreach (['memory' => 'RAM', 'disk' => 'Disk'] as $name => $label) {
+            $usage = $stats[$name] ?? null;
 
-        if (is_array($memory) && (int) $memory['total'] > 0) {
-            $usage = round(((int) $memory['used'] / (int) $memory['total']) * 100, 2);
-            $data[] = ['RAM', Format::bytes((int) $memory['used']).' / '.Format::bytes((int) $memory['total'], 0).' ('.$usage.'%)', $usage];
-            $data['RAM free'] = Format::bytes((int) $memory['free']);
+            if (is_array($usage) && (int) $usage['total'] > 0) {
+                $tiles[] = $this->usageTile($label, (int) $usage['used'], (int) $usage['total']);
+            }
         }
 
-        $disk = $stats['disk'] ?? null;
+        return $tiles;
+    }
 
-        if (is_array($disk) && (int) $disk['total'] > 0) {
-            $usage = round(((int) $disk['used'] / (int) $disk['total']) * 100, 2);
-            $data[] = ['Disk', Format::bytes((int) $disk['used']).' / '.Format::bytes((int) $disk['total'], 0).' ('.$usage.'%)', $usage];
-            $data['Disk free'] = Format::bytes((int) $disk['free']);
-        }
-
+    /**
+     * @return array{label: string, value: string, note: string, percent: float}
+     */
+    private function usageTile(string $label, int $used, int $total): array {
         return [
-            'title' => 'System resources',
-            'data'  => $data,
+            'label'   => $label,
+            'value'   => Format::bytes($used),
+            'note'    => 'of '.Format::bytes($total, 0).', '.Format::bytes($total - $used).' free',
+            'percent' => round($used / $total * 100, 1),
         ];
     }
 

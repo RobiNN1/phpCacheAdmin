@@ -13,86 +13,38 @@ use RobiNN\Pca\Format;
 trait ServerTrait {
     use ServerResources;
 
-    private function getDisabledFunctions(): string {
-        $disabled_functions = 'None';
-        $ini_value = ini_get('disable_functions');
-
-        if ($ini_value !== false && $ini_value !== '') {
-            $functions = explode(',', $ini_value);
-            $disabled_functions = sprintf('(%s) %s', count($functions), implode(', ', $functions));
-        }
-
-        return $disabled_functions;
-    }
-
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array<string, mixed>
      */
-    private function panels(): array {
-        return [
-            $this->phpPanel(),
-            $this->phpConfigPanel(),
-            $this->serverPanel(),
-            $this->resourcesPanel(),
-        ];
-    }
-
-    /**
-     * @return array{title: string, data: array<int|string, mixed>}
-     */
-    private function phpPanel(): array {
-        return [
-            'title' => 'PHP',
-            'data'  => [
-                'PHP Version'         => PHP_VERSION,
-                'Zend Engine'         => zend_version(),
-                'Server API'          => PHP_SAPI,
-                'Loaded php.ini file' => php_ini_loaded_file() ?: 'None',
-                'Disabled functions'  => $this->getDisabledFunctions(),
-            ],
-        ];
-    }
-
-    /**
-     * @return array{title: string, data: array<int|string, mixed>}
-     */
-    private function phpConfigPanel(): array {
-        $memory_used = memory_get_usage(true);
+    private function serverData(): array {
+        $tiles = $this->resourceTiles();
         $memory_limit = Format::iniSizeToBytes((string) ini_get('memory_limit'));
+        $memory_used = memory_get_usage(true);
 
-        $data = [
-            'Max execution time'  => ini_get('max_execution_time').'s',
-            'Upload max filesize' => ini_get('upload_max_filesize'),
-            'Post max size'       => ini_get('post_max_size'),
-            'Default timezone'    => date_default_timezone_get(),
-        ];
+        $tiles[] = $memory_limit > 0
+            ? ['note' => 'of the '.Format::bytes($memory_limit, 0).' limit, PHP peak memory '.Format::bytes(memory_get_peak_usage(true))] + $this->usageTile('PHP memory usage', $memory_used, $memory_limit)
+            : ['label' => 'PHP memory usage', 'value' => Format::bytes($memory_used), 'note' => 'no limit, PHP peak memory '.Format::bytes(memory_get_peak_usage(true)), 'percent' => null];
 
-        if ($memory_limit > 0) {
-            $usage = round(($memory_used / $memory_limit) * 100, 2);
-            $data[] = ['PHP memory usage', Format::bytes($memory_used).' / '.Format::bytes($memory_limit, 1).' ('.$usage.'%)', $usage];
-        } else {
-            $data['PHP memory usage'] = Format::bytes($memory_used);
-        }
-
-        $data['PHP peak memory'] = Format::bytes(memory_get_peak_usage(true));
+        $disabled = array_filter(array_map(trim(...), explode(',', (string) ini_get('disable_functions'))));
 
         return [
-            'title' => 'PHP Configuration',
-            'data'  => $data,
-        ];
-    }
-
-    /**
-     * @return array{title: string, data: array<int|string, mixed>}
-     */
-    private function serverPanel(): array {
-        return [
-            'title' => 'Server',
-            'data'  => [
+            'resources'  => $tiles,
+            'php'        => [
+                'PHP Version'         => PHP_VERSION,
+                'Server API'          => PHP_SAPI,
+                'Max execution time'  => ini_get('max_execution_time').'s',
+                'Upload max filesize' => (string) ini_get('upload_max_filesize'),
+                'Post max size'       => (string) ini_get('post_max_size'),
+                'Default timezone'    => date_default_timezone_get(),
+            ],
+            'server'     => [
                 'OS'         => PHP_OS.' ('.php_uname('m').')',
                 'Host'       => php_uname('n'),
-                'Web Server' => $_SERVER['SERVER_SOFTWARE'] ?? 'N/A',
+                'Web Server' => ($_SERVER['SERVER_SOFTWARE'] ?? 'N/A'),
             ],
+            'ini_file'   => php_ini_loaded_file() ?: 'None',
+            'disabled'   => array_values($disabled),
+            'extensions' => get_loaded_extensions(),
         ];
     }
 

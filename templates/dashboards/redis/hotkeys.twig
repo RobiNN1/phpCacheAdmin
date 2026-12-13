@@ -5,8 +5,8 @@
     submit: 'hot',
     submit_text: 'Find hot keys',
     description: lfu
-        ? 'Scans up to the sample size with SCAN and reads each key\'s LFU access counter (OBJECT FREQ).'
-        : 'Scans up to the sample size with SCAN and reads how long ago each key was used (OBJECT IDLETIME). The policy ' ~ (policy ?: 'in use') ~ ' does not count accesses, only an LFU policy (allkeys-lfu, volatile-lfu) does.',
+    ? 'Scans up to the sample size with SCAN and reads each key\'s LFU access counter (OBJECT FREQ).'
+    : 'Scans up to the sample size with SCAN and reads how long ago each key was used (OBJECT IDLETIME). The policy ' ~ (policy ?: 'in use') ~ ' does not count accesses, only an LFU policy (allkeys-lfu, volatile-lfu) does.',
 }) }}
 
 {% if tab_message|default('') %}
@@ -18,21 +18,21 @@
 
     <div class="grid grid-cols-1 gap-4 mb-4 md:grid-cols-3">
         {% for tile in hot.tiles %}
-            <div class="p-4 card">
-                <h3 class="text-xs font-bold uppercase text-primary-900 dark:text-primary-400">{{ tile.label }}</h3>
-                <p class="mt-1 text-xl font-semibold text-gray-900 dark:text-white">{{ tile.value }}</p>
-                <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ tile.note }}</p>
-            </div>
+            {{ macros.tile(tile) }}
         {% endfor %}
     </div>
+
+    {% if hot.notice %}
+        <div class="py-2 px-4 mb-4 text-sm text-gray-700 bg-blue-50 rounded-sm border border-blue-200 dark:text-gray-200 dark:bg-blue-950/40 dark:border-blue-900">{{ hot.notice }}</div>
+    {% endif %}
 
     <div class="flex flex-col gap-4">
         <div class="p-4 card flex flex-col max-h-128">
             <h2 class="mb-1 text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Hottest keys</h2>
             <p class="mb-3 text-xs text-gray-600 dark:text-gray-300">
                 {{ freq
-                    ? 'The keys with the highest access counter. It grows logarithmically and decays over time, so it ranks rather than counts.'
-                    : 'The keys used most recently. Recently is not the same as often, an LFU policy would tell those apart.' }}
+                ? 'The keys with the highest access counter. It grows logarithmically and decays over time, so it ranks rather than counts.'
+                : 'The keys used most recently. Recently is not the same as often, an LFU policy would tell those apart.' }}
             </p>
             <div class="overflow-auto grow">
                 <table class="w-full text-left table-auto dark:text-gray-300">
@@ -40,8 +40,8 @@
                     <tr class="border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
                         <th class="{{ head }}">Key</th>
                         <th class="{{ head }} w-24">Type</th>
-                        <th class="{{ head }} w-24">Memory</th>
-                        <th class="{{ head }} w-40">{{ freq ? 'Counter' : 'Idle' }}</th>
+                        <th class="{{ head }} w-24 text-right">Memory</th>
+                        <th class="{{ head }} w-40 text-right">{{ freq ? 'Counter' : 'Idle' }}</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -54,11 +54,11 @@
                                 {% endif %}
                             </td>
                             <td class="{{ cell }}">{{ macros.key_type(row.type) }}</td>
-                            <td class="{{ cell }}">{{ row.size|bytes }}</td>
+                            <td class="{{ cell }} text-right tabular-nums">{{ row.size|bytes }}</td>
                             {% if freq %}
-                                <td class="{{ cell }}">{{ row.value|number }}</td>
+                                <td class="{{ cell }} text-right tabular-nums{{ row.value ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.value|number }}</td>
                             {% else %}
-                                <td class="{{ cell }}" title="{{ row.value|seconds }}">{{ row.value|seconds(units: 2) }}</td>
+                                <td class="{{ cell }} text-right tabular-nums" title="{{ row.value|seconds }}">{{ row.value|seconds(units: 2) }}</td>
                             {% endif %}
                         </tr>
                     {% endfor %}
@@ -78,23 +78,24 @@
                     <thead class="sticky top-0 z-10 bg-white dark:bg-gray-800">
                     <tr class="border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
                         <th class="{{ head }}">Pattern</th>
-                        <th class="{{ head }} w-24">Keys</th>
-                        <th class="{{ head }} w-40">{{ freq ? 'Avg counter' : 'Avg idle' }}</th>
-                        <th class="{{ head }} w-40">{{ freq ? 'Highest' : 'Shortest' }}</th>
+                        <th class="{{ head }} w-24 text-right">Keys</th>
+                        <th class="{{ head }} w-40 text-right">{{ freq ? 'Avg counter' : 'Avg idle' }}</th>
+                        <th class="{{ head }} w-40 text-right">{{ freq ? 'Highest' : 'Shortest' }}</th>
                         <th class="{{ head }} w-56">Share</th>
                     </tr>
                     </thead>
                     <tbody>
                     {% for row in hot.patterns %}
                         <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
-                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 wrap-break-word"><code>{{ row.name }}</code></td>
-                            <td class="{{ cell }}">{{ row.count|number }}</td>
+                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 wrap-break-word">
+                                <code>{{ row.name }}</code></td>
+                            <td class="{{ cell }} text-right tabular-nums">{{ row.count|number }}</td>
                             {% if freq %}
-                                <td class="{{ cell }}">{{ row.average|number(1) }}</td>
-                                <td class="{{ cell }}">{{ row.best|number }}</td>
+                                <td class="{{ cell }} text-right tabular-nums{{ row.average ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.average|number(1) }}</td>
+                                <td class="{{ cell }} text-right tabular-nums{{ row.best ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.best|number }}</td>
                             {% else %}
-                                <td class="{{ cell }}" title="{{ row.average|round|seconds }}">{{ row.average|round|seconds(units: 2) }}</td>
-                                <td class="{{ cell }}" title="{{ row.best|seconds }}">{{ row.best|seconds(units: 2) }}</td>
+                                <td class="{{ cell }} text-right tabular-nums" title="{{ row.average|round|seconds }}">{{ row.average|round|seconds(units: 2) }}</td>
+                                <td class="{{ cell }} text-right tabular-nums" title="{{ row.best|seconds }}">{{ row.best|seconds(units: 2) }}</td>
                             {% endif %}
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
                                 <div class="flex gap-2 items-center">

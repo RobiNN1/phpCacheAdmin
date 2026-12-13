@@ -29,15 +29,15 @@
         </div>
 
         {% if show_depth|default(false) %}
-        <div class="w-full sm:w-32">
-            {{ include('components/input.twig', {
-                id: 'depth',
-                label: 'Namespace depth',
-                value: depth,
-                type: 'number',
-                wrapper_class: 'flex flex-col',
-            }) }}
-        </div>
+            <div class="w-full sm:w-32">
+                {{ include('components/input.twig', {
+                    id: 'depth',
+                    label: 'Namespace depth',
+                    value: depth,
+                    type: 'number',
+                    wrapper_class: 'flex flex-col',
+                }) }}
+            </div>
         {% endif %}
 
         {{ include('components/button.twig', {

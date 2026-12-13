@@ -69,10 +69,59 @@ trait MemcachedTrait {
                 $info += Helpers::getExtIniInfo('memcached');
             }
 
-            return ['array' => Helpers::convertTypesToString($info)];
+            $version = $this->memcached->version();
+
+            return [
+                'array'    => Helpers::convertTypesToString($info),
+                'version'  => $version,
+                'features' => $this->serverFeatures($version, (bool) ($this->itemSizes()['enabled'] ?? false)),
+            ];
         } catch (MemcachedException $e) {
             return ['tab_error' => $e->getMessage()];
         }
+    }
+
+    /**
+     * What the dashboard can do with this server, like the detected features of the Go memcached-manager.
+     *
+     * @return array<int, array{label: string, available: bool, note: string}>
+     */
+    public function serverFeatures(string $version, bool $sizes_tracked): array {
+        $since = static fn (string $minimum): bool => version_compare($version, $minimum, '>=');
+        $watch = array_keys($this->watcherModes($version));
+
+        return [
+            [
+                'label'     => 'Key list',
+                'available' => $since('1.5.19'),
+                'note'      => $since('1.5.19') ? 'every key, lru_crawler metadump' : 'stats cachedump, limited and slow, needs 1.5.19 for all keys',
+            ],
+            [
+                'label'     => 'Filters, namespaces, delete matching',
+                'available' => $since('1.5.19'),
+                'note'      => $since('1.5.19') ? 'TTL, idle time, size and never read' : 'needs 1.5.19 (the metadump)',
+            ],
+            [
+                'label'     => 'Meta commands',
+                'available' => $since('1.6.0'),
+                'note'      => $since('1.6.0') ? 'last access and fetched, TTL change without rewriting the value' : 'needs 1.6, keys are read with gets',
+            ],
+            [
+                'label'     => 'Item sizes',
+                'available' => $sizes_tracked,
+                'note'      => $sizes_tracked ? 'stats sizes in the Analysis tab' : 'start memcached with -o track_sizes',
+            ],
+            [
+                'label'     => 'Connections',
+                'available' => $since('1.4.18'),
+                'note'      => $since('1.4.18') ? 'stats conns' : 'needs 1.4.18',
+            ],
+            [
+                'label'     => 'Watcher',
+                'available' => $watch !== [],
+                'note'      => $watch !== [] ? implode(', ', $watch) : 'needs 1.4.26',
+            ],
+        ];
     }
 
     /**
@@ -231,53 +280,6 @@ trait MemcachedTrait {
 
     /**
      * @return array<string, mixed>
-     *
-     * @throws MemcachedException
-     */
-    private function itemsTab(): array {
-        $stats = $this->memcached->getItemsStats();
-
-        $items = array_map(static function (array $item): array {
-            $fields = [
-                'number'                => ['Items', 'number'],
-                'number_hot'            => ['HOT LRU', 'number'],
-                'number_warm'           => ['WARM LRU', 'number'],
-                'number_cold'           => ['COLD LRU', 'number'],
-                'number_temp'           => ['TEMP LRU', 'number'],
-                'age_hot'               => ['Age (HOT)', 'seconds'],
-                'age_warm'              => ['Age (WARM)', 'seconds'],
-                'age'                   => ['Age (LRU)', 'seconds'],
-                'mem_requested'         => ['Memory Requested', 'bytes'],
-                'evicted'               => ['Evicted', 'number'],
-                'evicted_nonzero'       => ['Evicted Non-Zero', 'number'],
-                'evicted_time'          => ['Evicted Time', 'number'],
-                'outofmemory'           => ['Out of Memory', 'number'],
-                'tailrepairs'           => ['Tail Repairs', 'number'],
-                'reclaimed'             => ['Reclaimed', 'number'],
-                'expired_unfetched'     => ['Expired Unfetched', 'number'],
-                'evicted_unfetched'     => ['Evicted Unfetched', 'number'],
-                'evicted_active'        => ['Evicted Active', 'number'],
-                'crawler_reclaimed'     => ['Crawler Reclaimed', 'number'],
-                'crawler_items_checked' => ['Crawler Items Checked', 'number'],
-                'lrutail_reflocked'     => ['LRU Tail Reflocked', 'number'],
-                'moves_to_cold'         => ['Moves to COLD', 'number'],
-                'moves_to_warm'         => ['Moves to WARM', 'number'],
-                'moves_within_lru'      => ['Moves within LRU', 'number'],
-                'direct_reclaims'       => ['Direct Reclaims', 'number'],
-                'hits_to_hot'           => ['Hits to HOT', 'number'],
-                'hits_to_warm'          => ['Hits to WARM', 'number'],
-                'hits_to_cold'          => ['Hits to COLD', 'number'],
-                'hits_to_temp'          => ['Hits to TEMP', 'number'],
-            ];
-
-            return Helpers::formatFields($fields, $item);
-        }, $stats);
-
-        return ['items' => $items];
-    }
-
-    /**
-     * @return array<string, mixed>
      */
     private function metricsTab(): array {
         if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
@@ -309,7 +311,7 @@ trait MemcachedTrait {
             'metrics' => $this->metricsTab(),
             'connections' => $this->connectionsTab(),
             'watcher' => $this->watcherTab(),
-            'moreinfo' => ['data' => $this->moreinfoTab(), 'tpl' => 'partials/info_table'],
+            'moreinfo' => $this->moreinfoTab(),
             default => [],
         };
 

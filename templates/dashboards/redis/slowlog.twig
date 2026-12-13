@@ -1,5 +1,5 @@
 <div class="card">
-    <form method="post" class="flex flex-wrap gap-3 items-end py-4 px-6 w-full md:items-center">
+    <form method="post" class="flex flex-wrap gap-3 items-end py-4 px-4 w-full md:items-center">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
         {{ include('components/input.twig', {
@@ -43,23 +43,23 @@
         <table class="w-full text-left table-auto dark:text-gray-300">
             <thead>
             <tr class="border-t border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">ID</th>
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">Timestamp</th>
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">Duration</th>
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">Command</th>
+                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap text-right">ID</th>
+                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Timestamp</th>
+                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap text-right">Duration</th>
+                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Command</th>
             </tr>
             </thead>
             <tbody>
             {% for item in slowlog.items %}
                 <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ item[0] }}</td>
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ item[1]|time }}</td>
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ item[2] }}μs</td>
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ item[3]|join(' ') }}</td>
+                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums text-gray-600 dark:text-gray-300">{{ item[0] }}</td>
+                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ item[1]|time }}</td>
+                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums">{{ item[2]|number }} μs</td>
+                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ item[3]|join(' ') }}</td>
                 </tr>
             {% else %}
                 <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
-                    <td colspan="4" class="py-2 px-6 text-sm text-center border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">No items.</td>
+                    <td colspan="4" class="py-2 px-4 text-sm text-center border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">No items.</td>
                 </tr>
             {% endfor %}
             </tbody>

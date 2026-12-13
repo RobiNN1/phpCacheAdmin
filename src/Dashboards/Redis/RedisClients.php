@@ -49,7 +49,13 @@ trait RedisClients {
         // Idle first, those are the ones worth looking at.
         usort($clients, static fn (array $a, array $b): int => $b['idle'] <=> $a['idle']);
 
-        return ['clients' => $clients, 'is_cluster' => $this->is_cluster];
+        $flags = [];
+
+        foreach (array_merge(...array_column($clients, 'flags')) as $flag) {
+            $flags[$flag] = ($flags[$flag] ?? 0) + 1;
+        }
+
+        return ['clients' => $clients, 'flags' => $flags, 'is_cluster' => $this->is_cluster];
     }
 
     /**

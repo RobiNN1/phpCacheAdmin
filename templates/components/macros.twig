@@ -86,11 +86,47 @@
     {{ _self.badge(meta.label, meta.color, 'shrink-0') }}
 {% endmacro %}
 
-{# A TTL in seconds, scripts.js counts it down. #}
 {% macro ttl(seconds) %}
     {%- if is_numeric(seconds) -%}
         <span data-ttl="{{ seconds }}" title="{{ seconds > 0 ? seconds|seconds : 'Expired' }}">{{ seconds > 0 ? seconds|seconds(units: 1) : 'Expired' }}</span>
     {%- else -%}
         {{ seconds }}
     {%- endif -%}
+{% endmacro %}
+
+{% macro stacked(parts) %}
+    {%- set total = parts|reduce((sum, part) => sum + part.value, 0) -%}
+    <div class="flex overflow-hidden w-full h-1.5 bg-gray-200 rounded-full dark:bg-gray-700">
+        {%- for part in parts|filter(part => part.value > 0) -%}
+            <div class="{{ part.color }}" style="width: {{ part.value / total * 100 }}%" title="{{ part.label }}: {{ part.value|number }}"></div>
+        {%- endfor -%}
+    </div>
+{% endmacro %}
+
+{% macro bar(percentage) %}
+    <div class="w-full h-1.5 bg-gray-200 rounded-full dark:bg-gray-700">
+        <div class="h-1.5 rounded-full bg-primary-500" style="width: {{ min(100, max(0, percentage)) }}%"></div>
+    </div>
+{% endmacro %}
+
+{% macro hide_zero(target, text) %}
+    <label class="inline-flex gap-2 items-center text-xs leading-none text-gray-600 cursor-pointer dark:text-gray-300">
+        <input type="checkbox" checked data-hide-zero-for="{{ target }}"
+               class="checkbox shrink-0 h-4 w-4 appearance-none rounded border border-gray-300 bg-white checked:border-primary-200 checked:bg-primary-500
+               focus:outline-hidden focus:ring-3 focus:ring-primary-200 dark:bg-gray-900 dark:border-gray-600 dark:checked:bg-primary-500 dark:focus:ring-primary-400">
+        {{ text }}
+    </label>
+{% endmacro %}
+
+{% macro tile(tile) %}
+    {%- set id = tile.id|default(null) -%}
+    <div class="p-4 card">
+        <h3 class="text-xs font-bold uppercase text-primary-900 dark:text-primary-400">{{ tile.label }}</h3>
+        <p{{ id ? ' id="metric_%s"'|format(id)|raw }} class="mt-1 font-semibold {{ tile.small|default(false) ? 'text-sm break-all' : 'text-xl tabular-nums' }} {{ tile.zero|default(false) ? 'text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white' }}">{{ id ? '-' : tile.value }}</p>
+        {% if id %}
+            <p id="metric_{{ id }}_note" class="mt-1 text-xs text-gray-600 dark:text-gray-300">&nbsp;</p>
+        {% elseif tile.note|default('') is not same as('') %}
+            <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ tile.note }}</p>
+        {% endif %}
+    </div>
 {% endmacro %}

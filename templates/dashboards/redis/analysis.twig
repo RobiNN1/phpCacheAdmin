@@ -25,10 +25,10 @@
                             <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">{{ group.metric == 'sizes' ? 'Size' : 'Items' }}</th>
                             {% if group.types|length > 1 %}
                                 {% for type in group.types %}
-                                    <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20">{{ type }}</th>
+                                    <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20 text-right">{{ type }}</th>
                                 {% endfor %}
                             {% endif %}
-                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20">Keys</th>
+                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20 text-right">Keys</th>
                             <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-40">Share</th>
                         </tr>
                         </thead>
@@ -38,10 +38,10 @@
                                 <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.bucket }}</td>
                                 {% if group.types|length > 1 %}
                                     {% for type in group.types %}
-                                        <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.counts[type]|number }}</td>
+                                        <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.counts[type] ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.counts[type]|number }}</td>
                                     {% endfor %}
                                 {% endif %}
-                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.count|number }}</td>
+                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.count ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.count|number }}</td>
                                 <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
                                     <div class="flex gap-2 items-center">
                                         <div class="grow">{{ macros.progress(row.percent, 'lower', null, 'info') }}</div>
@@ -83,11 +83,7 @@
 
     <div class="grid grid-cols-2 gap-4 mb-4 {{ analysis.memory ? 'xl:grid-cols-4' : 'xl:grid-cols-3' }}">
         {% for tile in analysis.tiles %}
-            <div class="p-4 card">
-                <h3 class="text-xs font-bold uppercase text-primary-900 dark:text-primary-400">{{ tile.label }}</h3>
-                <p class="mt-1 text-xl font-semibold text-gray-900 dark:text-white">{{ tile.value }}</p>
-                <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ tile.note }}</p>
-            </div>
+            {{ macros.tile(tile) }}
         {% endfor %}
     </div>
 
@@ -138,9 +134,9 @@
                     <thead class="sticky top-0 z-10 bg-white dark:bg-gray-800">
                     <tr class="border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Namespace</th>
-                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20">Keys</th>
+                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20 text-right">Keys</th>
                         {% if analysis.memory %}
-                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Memory</th>
+                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24 text-right">Memory</th>
                         {% endif %}
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-40">Share</th>
                     </tr>
@@ -149,9 +145,9 @@
                     {% for row in analysis.namespaces %}
                         <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 break-all">{{ row.name }}</td>
-                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.count|number }}</td>
+                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.count ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.count|number }}</td>
                             {% if analysis.memory %}
-                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.memory|bytes }}</td>
+                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.memory ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.memory|bytes }}</td>
                             {% endif %}
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
                                 <div class="flex gap-2 items-center">
@@ -177,7 +173,7 @@
                             <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Key</th>
                             <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Type</th>
                             <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-28" title="How Redis stores the value, e.g. listpack (compact) or hashtable.">Encoding</th>
-                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Memory</th>
+                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24 text-right">Memory</th>
                         </tr>
                         </thead>
                         <tbody>
@@ -187,8 +183,9 @@
                                     <a href="{{ link([], {view: 'key', key: row.key}) }}" class="font-semibold text-primary-500 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-500">{{ row.key }}</a>
                                 </td>
                                 <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">{{ macros.key_type(row.type) }}</td>
-                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap"><code>{{ row.encoding|default('-') }}</code></td>
-                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.size|bytes }}</td>
+                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">
+                                    <code>{{ row.encoding|default('-') }}</code></td>
+                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.size ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.size|bytes }}</td>
                             </tr>
                         {% endfor %}
                         </tbody>
@@ -200,7 +197,8 @@
         <div class="p-4 card col-span-2 mb-4 xl:mb-0">
             <h2 class="mb-1 text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Key patterns</h2>
             <p class="mb-3 text-xs text-gray-600 dark:text-gray-300">
-                Keys grouped by their shape: numbers become <code>{id}</code>, UUIDs <code>{uuid}</code>, long hex strings <code>{hash}</code> and dates <code>{date}</code>.
+                Keys grouped by their shape: numbers become <code>{id}</code>, UUIDs
+                <code>{uuid}</code>, long hex strings <code>{hash}</code> and dates <code>{date}</code>.
                 Top {{ analysis.patterns|length }} of {{ analysis.pattern_count|number }} patterns{{ analysis.memory ? ' by memory' : '' }}.
                 {% if analysis.scale and analysis.scale > 1 %}
                     The estimates scale the sample ×{{ analysis.scale|number(2) }} to the size of the database.
@@ -214,8 +212,8 @@
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Keys</th>
                         {% if analysis.memory %}
                             <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-28">Memory</th>
-                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Average</th>
-                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Largest</th>
+                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24 text-right">Average</th>
+                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24 text-right">Largest</th>
                         {% endif %}
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24" title="Share of the pattern's keys that never expire.">No TTL</th>
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-40">Share</th>
@@ -225,7 +223,8 @@
                     {% set cell = 'py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap' %}
                     {% for row in analysis.patterns %}
                         <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
-                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 wrap-break-word"><code>{{ row.name }}</code></td>
+                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 wrap-break-word">
+                                <code>{{ row.name }}</code></td>
                             <td class="{{ cell }}">
                                 {{ row.count|number }}
                                 {% if row.est_count is not null and row.est_count != row.count %}
@@ -239,8 +238,8 @@
                                         <span class="block text-xs text-gray-500 dark:text-gray-400">~{{ row.est_memory|bytes }} in all</span>
                                     {% endif %}
                                 </td>
-                                <td class="{{ cell }}">{{ row.average|bytes }}</td>
-                                <td class="{{ cell }}">{{ row.largest|bytes }}</td>
+                                <td class="{{ cell }} text-right tabular-nums{{ row.average ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.average|bytes }}</td>
+                                <td class="{{ cell }} text-right tabular-nums{{ row.largest ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.largest|bytes }}</td>
                             {% endif %}
                             <td class="{{ cell }}">{{ row.no_expiry }}%</td>
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
@@ -265,9 +264,9 @@
                     <tr class="border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Key</th>
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Type</th>
-                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Items</th>
+                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24 text-right">Items</th>
                         {% if analysis.memory %}
-                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Memory</th>
+                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24 text-right">Memory</th>
                         {% endif %}
                     </tr>
                     </thead>
@@ -278,9 +277,9 @@
                                 <a href="{{ link([], {view: 'key', key: row.key}) }}" class="font-semibold text-primary-500 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-500">{{ row.key }}</a>
                             </td>
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">{{ macros.key_type(row.type) }}</td>
-                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.items|number }}</td>
+                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.items ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.items|number }}</td>
                             {% if analysis.memory %}
-                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.size|bytes }}</td>
+                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.size ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.size|bytes }}</td>
                             {% endif %}
                         </tr>
                     {% else %}
@@ -302,9 +301,9 @@
                     <thead>
                     <tr class="border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Type</th>
-                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20">Keys</th>
+                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20 text-right">Keys</th>
                         {% if analysis.memory %}
-                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24">Memory</th>
+                            <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24 text-right">Memory</th>
                         {% endif %}
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-40">Share</th>
                     </tr>
@@ -313,9 +312,9 @@
                     {% for row in analysis.types %}
                         <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">{{ macros.key_type(row.name) }}</td>
-                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.count|number }}</td>
+                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.count ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.count|number }}</td>
                             {% if analysis.memory %}
-                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.memory|bytes }}</td>
+                                <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.memory ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.memory|bytes }}</td>
                             {% endif %}
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
                                 <div class="flex gap-2 items-center">
@@ -338,7 +337,7 @@
                     <thead>
                     <tr class="border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">TTL</th>
-                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20">Keys</th>
+                        <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-20 text-right">Keys</th>
                         <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-40">Share</th>
                     </tr>
                     </thead>
@@ -346,7 +345,7 @@
                     {% for row in analysis.expiry %}
                         <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.name }}</td>
-                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ row.count|number }}</td>
+                            <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap text-right tabular-nums{{ row.count ? '' : ' text-gray-400 dark:text-gray-500' }}">{{ row.count|number }}</td>
                             <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
                                 <div class="flex gap-2 items-center">
                                     <div class="grow">{{ macros.progress(row.percent, 'lower', null, 'info') }}</div>

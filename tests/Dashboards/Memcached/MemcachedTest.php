@@ -1506,18 +1506,91 @@ final class MemcachedTest extends TestCase {
         $this->memcached->flush();
     }
 
+    public function testCommandsData(): void {
+        $info = [
+            'cmd_get' => 1000, 'get_hits' => 900, 'get_misses' => 100, 'delete_hits' => 0, 'delete_misses' => 0, 'incr_hits' => 3, 'incr_misses' => 1, 'decr_hits' => 0, 'decr_misses' => 0, 'cmd_set' => 0,
+        ];
+
+        $data = $this->dashboard->commandsData($info, null);
+        $this->assertSame(['cmd_get', 'cmd_set', 'get_hits', 'get_misses', 'delete_hits', 'delete_misses', 'incr_hits', 'incr_misses', 'decr_hits', 'decr_misses'], array_column($data['counters'], 'name'));
+        $this->assertSame(5, $data['zero']);
+        $this->assertEqualsWithDelta(90.0, $data['ratios']['get']['ratio'], 0.001);
+        $this->assertNull($data['ratios']['get']['recent']); // no refresh yet
+        $this->assertNull($data['ratios']['delete']['ratio']);
+        $this->assertSame(['incr'], array_column($data['ratios']['others'], 'name'));
+        $this->assertSame(['decr'], $data['ratios']['idle']); // cas and touch are not in the stats
+
+        // Since the previous refresh: 30 hits and 10 misses per second, the busiest counter fills the bar.
+        $data = $this->dashboard->commandsData($info, ['get_hits' => 30.0, 'get_misses' => 10.0, 'cmd_get' => 40.0]);
+        $this->assertEqualsWithDelta(75.0, $data['ratios']['get']['recent'], 0.001);
+        $this->assertEqualsWithDelta(100.0, $data['counters'][0]['share'], 0.001);
+        $this->assertEqualsWithDelta(75.0, $data['counters'][2]['share'], 0.001);
+    }
+
+    public function testServerFeatures(): void {
+        $available = static fn (array $features): array => array_column($features, 'available', 'label');
+
+        $old = $available($this->dashboard->serverFeatures('1.4.20', false));
+        $this->assertFalse($old['Key list']);
+        $this->assertFalse($old['Meta commands']);
+        $this->assertTrue($old['Connections']);
+        $this->assertFalse($old['Watcher']);
+
+        $new = $this->dashboard->serverFeatures('1.6.30', true);
+        $this->assertNotContains(false, $available($new));
+        $this->assertStringContainsString('deletions', (string) array_column($new, 'note', 'label')['Watcher']);
+    }
+
+    public function testSlabClasses(): void {
+        $slabs = ['5' => ['chunk_size' => 240, 'total_pages' => 1, 'used_chunks' => 10, 'total_chunks' => 4369], '1' => ['chunk_size' => 96, 'total_pages' => 0]];
+        $items = ['5' => ['number' => 10, 'number_hot' => 2, 'number_warm' => 3, 'number_cold' => 5, 'mem_requested' => 2000, 'evicted' => 1]];
+
+        $classes = $this->dashboard->slabClasses($slabs, $items);
+
+        $this->assertSame([1, 5], array_column($classes, 'id'));
+        $this->assertSame(400, $classes[1]['wasted']); // 10 used chunks of 240 bytes for 2000 bytes of items, not the free chunks
+        $this->assertSame(0, $classes[0]['wasted']);
+        $this->assertSame([2, 3, 5], [$classes[1]['hot'], $classes[1]['warm'], $classes[1]['cold']]);
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testSlabsItemsAndCommandsTabs(): void {
+        $this->memcached->set('pu-tabs', 'x');
+        $this->memcached->get('pu-tabs');
+
+        $tabs = [
+            'slabs'          => 'Wasted in used chunks',
+            'items'          => 'LRU per slab class',
+            'commands_stats' => 'Hide counters at zero',
+            'connections'    => 'Filter by client address',
+            'moreinfo'       => 'Detected features',
+        ];
+
+        foreach ($tabs as $tab => $text) {
+            Request::setGet('tab', $tab);
+            $this->assertStringContainsString($text, $this->dashboard->dashboard(), $tab);
+        }
+
+        // The Commands tab reloads only its table.
+        Request::get(['ajax' => '', 'commands' => '', 'tab' => 'commands_stats']);
+        $table = $this->dashboard->ajax();
+        $this->assertStringContainsString('cmd_get', $table);
+        $this->assertStringNotContainsString('Hide counters at zero', $table);
+
+        $this->memcached->delete('pu-tabs');
+    }
+
     public function testCommandRates(): void {
         [$rates, $baseline] = $this->dashboard->ratesSince(['get' => 1000], 100, null, 1000.0);
         $this->assertNull($rates);
         $this->assertTrue($baseline);
-        $this->assertStringNotContainsString('now', $this->dashboard->rateLabels(['get' => 1000], 100, $rates)['get']);
-        $this->assertStringStartsWith('10', $this->dashboard->rateLabels(['get' => 1000], 100, $rates)['get']); // the average
 
         $previous = ['time' => 1000.0, 'uptime' => 100, 'counts' => ['get' => 1000], 'rates' => null];
         [$rates, $baseline] = $this->dashboard->ratesSince(['get' => 1500], 110, $previous, 1010.0);
         $this->assertEqualsWithDelta(50.0, $rates['get'] ?? 0, 0.001);
         $this->assertTrue($baseline);
-        $this->assertStringContainsString('/s now', $this->dashboard->rateLabels(['get' => 1500], 110, $rates)['get']);
 
         // Too soon after the previous sample, its rates are kept and so is the baseline.
         [$rates, $baseline] = $this->dashboard->ratesSince(['get' => 1501], 110, ['rates' => ['get' => 50.0]] + $previous, 1000.2);

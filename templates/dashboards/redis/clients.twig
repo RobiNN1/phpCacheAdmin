@@ -1,37 +1,56 @@
 {% import 'components/macros.twig' as macros %}
+{% set head = 'py-2 px-4 text-xs font-bold uppercase whitespace-nowrap' %}
+{% set cell = 'py-1.5 px-4 text-sm border-t border-gray-200 dark:border-gray-700 whitespace-nowrap' %}
+{% set segment = 'py-1 px-2.5 text-xs whitespace-nowrap text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 aria-pressed:bg-gray-200 aria-pressed:text-gray-900 dark:aria-pressed:bg-gray-950 dark:aria-pressed:text-white' %}
 
-<div class="card">
-    <div class="flex flex-wrap gap-2 justify-between items-center py-4 px-6">
-        <h2 class="text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Connected clients ({{ clients|length|number }})</h2>
-        <p class="text-xs text-gray-600 dark:text-gray-300">
-            Sorted by idle time. Disconnecting a client makes its next command fail. It is up to the client to reconnect.
-        </p>
+<div class="card" data-table-filter>
+    <div class="flex flex-wrap gap-3 justify-between items-center py-3 px-4">
+        <div class="flex flex-wrap gap-3 items-center">
+            {% if flags is not empty %}
+                <div class="flex overflow-hidden rounded-sm border border-gray-300 divide-x divide-gray-300 dark:border-gray-600 dark:divide-gray-600" role="group" aria-label="Filter by flag">
+                    <button type="button" class="{{ segment }}" aria-pressed="true" data-filter-tag="">All
+                        <span class="tabular-nums text-gray-500 dark:text-gray-400">{{ clients|length|number }}</span>
+                    </button>
+                    {% for flag, count in flags %}
+                        <button type="button" class="{{ segment }}" aria-pressed="false" data-filter-tag="{{ flag }}">{{ flag }}
+                            <span class="tabular-nums text-gray-500 dark:text-gray-400">{{ count|number }}</span>
+                        </button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <input type="search" placeholder="Filter by address, name, user or command" aria-label="Filter clients" data-filter-text
+                   class="py-1 px-2.5 w-72 text-sm bg-white rounded-sm border border-gray-300 focus:outline-hidden focus:ring-3 focus:ring-primary-200 focus:border-primary-300
+                   dark:text-white dark:bg-gray-800 dark:border-gray-600 dark:focus:ring-primary-500 dark:focus:border-primary-400">
+        </div>
+        <span class="text-xs text-gray-600 dark:text-gray-300">Snapshot · <a href="{{ link(['tab', 'db']) }}" class="font-semibold text-primary-500 hover:text-primary-700 dark:text-primary-400">Reload</a></span>
     </div>
 
-    <div class="overflow-hidden overflow-x-auto">
-        <table class="w-full text-left table-auto dark:text-gray-300">
+    <div class="overflow-x-auto">
+        <table class="w-full text-left dark:text-gray-300">
             <thead>
-            <tr class="border-t border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">ID</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Address</th>
+            <tr class="text-primary-900 dark:text-primary-400">
+                <th class="{{ head }} text-right">ID</th>
+                <th class="{{ head }}">Address</th>
                 {% if is_cluster %}
-                    <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Node</th>
+                    <th class="{{ head }}">Node</th>
                 {% endif %}
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap hidden md:table-cell">Name</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap hidden lg:table-cell">User</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap hidden lg:table-cell">DB</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Age</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap">Idle</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap hidden xl:table-cell">Memory</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap hidden md:table-cell">Last command</th>
-                <th class="py-2 px-4 text-xs font-bold uppercase whitespace-nowrap w-24"></th>
+                <th class="{{ head }} hidden md:table-cell">Name</th>
+                <th class="{{ head }} hidden lg:table-cell">User</th>
+                <th class="{{ head }} hidden lg:table-cell text-right">DB</th>
+                <th class="{{ head }} text-right">Age</th>
+                <th class="{{ head }} text-right">Idle</th>
+                <th class="{{ head }} hidden xl:table-cell text-right">Memory</th>
+                <th class="{{ head }} hidden md:table-cell">Last command</th>
+                <th class="{{ head }} w-20"></th>
             </tr>
             </thead>
             <tbody>
             {% for client in clients %}
-                <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ client.id }}</td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">
+                {% set stale = client.idle >= 3600 %}
+                <tr class="hover:bg-gray-50 dark:hover:bg-white/5" data-filter-row data-tags="{{ client.flags|join('|') }}"
+                    data-text="{{ [client.addr, client.name, client.user, client.command]|join(' ') }}">
+                    <td class="{{ cell }} text-right tabular-nums text-gray-600 dark:text-gray-300">{{ client.id }}</td>
+                    <td class="{{ cell }} font-mono">
                         {{ client.addr }}
                         {% if client.self %}
                             {{ macros.badge('This dashboard', 'blue') }}
@@ -41,17 +60,16 @@
                         {% endfor %}
                     </td>
                     {% if is_cluster %}
-                        <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ client.node }}</td>
+                        <td class="{{ cell }} font-mono">{{ client.node }}</td>
                     {% endif %}
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 hidden md:table-cell whitespace-nowrap">{{ client.name }}</td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 hidden lg:table-cell whitespace-nowrap">{{ client.user }}</td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 hidden lg:table-cell whitespace-nowrap">{{ client.db }}</td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ client.age|seconds(false) }}</td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ client.idle|seconds }}</td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 hidden xl:table-cell whitespace-nowrap">{{ client.memory|bytes }}</td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 hidden md:table-cell whitespace-nowrap">
-                        <code class="text-xs">{{ client.command }}</code></td>
-                    <td class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
+                    <td class="{{ cell }} hidden md:table-cell">{{ client.name }}</td>
+                    <td class="{{ cell }} hidden lg:table-cell">{{ client.user }}</td>
+                    <td class="{{ cell }} hidden lg:table-cell text-right tabular-nums">{{ client.db }}</td>
+                    <td class="{{ cell }} text-right tabular-nums" title="{{ client.age|seconds }}">{{ client.age|seconds(units: 1) }}</td>
+                    <td class="{{ cell }} text-right tabular-nums{{ stale ? ' text-gray-400 dark:text-gray-500' : '' }}" title="{{ client.idle|seconds }}">{{ client.idle|seconds(units: 1) }}</td>
+                    <td class="{{ cell }} hidden xl:table-cell text-right tabular-nums">{{ client.memory|bytes }}</td>
+                    <td class="{{ cell }} hidden md:table-cell"><code class="text-xs">{{ client.command }}</code></td>
+                    <td class="{{ cell }}">
                         {% if client.self or readonly %}
                             <span class="text-xs text-gray-400 dark:text-gray-500">&mdash;</span>
                         {% else %}
@@ -68,10 +86,18 @@
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="11" class="py-2 px-4 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 text-center">No clients.</td>
+                    <td colspan="11" class="{{ cell }} text-center text-gray-600 dark:text-gray-300">No clients.</td>
                 </tr>
             {% endfor %}
+            <tr class="hidden" data-filter-none>
+                <td colspan="11" class="{{ cell }} text-center text-gray-600 dark:text-gray-300">No client matches the filters.</td>
+            </tr>
             </tbody>
         </table>
     </div>
+
+    <p class="py-2 px-4 text-xs text-gray-500 border-t border-gray-200 dark:text-gray-400 dark:border-gray-700">
+        <span data-filter-count>Showing {{ clients|length|number }} of {{ clients|length|number }}</span>.
+        Idle first, idle for an hour or more is dimmed. Disconnecting a client makes its next command fail, it is up to the client to reconnect.
+    </p>
 </div>

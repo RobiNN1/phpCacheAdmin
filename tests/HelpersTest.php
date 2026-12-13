@@ -274,6 +274,14 @@ final class HelpersTest extends TestCase {
         $this->assertStringContainsString('&lt;script&gt;', $panels);
     }
 
+    public function testPanelsCanCollapse(): void {
+        $panels = Helpers::panels([['title' => 'Memory', 'data' => ['Used' => '1MB']]]);
+
+        // Open by default, scripts.js closes them on a phone.
+        $this->assertStringContainsString('<details class="group/side" open data-side-panels>', $panels);
+        $this->assertStringContainsString('Memory', $panels);
+    }
+
     public function testSortKeysWithUnknownColumnKeepsOrder(): void {
         Request::setGet('sortdir', 'asc');
         Request::setGet('sortcol', 'missing');

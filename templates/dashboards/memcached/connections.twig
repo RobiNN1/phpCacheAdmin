@@ -1,70 +1,82 @@
 {% import 'components/macros.twig' as macros %}
-<div class="card">
-    <h2 class="py-3 px-6 text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Connections</h2>
-    <p class="pb-3 px-6 text-xs text-gray-600 dark:text-gray-300">
-        Every client the server currently has open, idle first. Memcached cannot close a connection on request,
-        so this is a look, not a switch. The dashboard's own connection is in the list too.
-    </p>
-    {% if connections is not empty %}
-        <div class="flex flex-wrap gap-x-8 gap-y-3 px-6 pb-4 text-sm dark:text-gray-300">
-            <div>
-                <h3 class="mb-1 text-xs font-bold uppercase text-gray-500 dark:text-gray-400">By state</h3>
-                <div class="flex flex-wrap gap-2">
-                    {% for state, count in states %}
-                        <span class="inline-flex gap-1 items-center"{{ state_names[state] is defined ? ' title="%s"'|format(state_names[state]|e('html_attr'))|raw : '' }}>
-                            <code>{{ state }}</code> {{ macros.badge(count|number, 'sky') }}
-                        </span>
-                    {% endfor %}
-                </div>
+{% set head = 'py-2 px-4 text-xs font-bold uppercase whitespace-nowrap' %}
+{% set cell = 'py-1.5 px-4 text-sm border-t border-gray-200 dark:border-gray-700 whitespace-nowrap' %}
+{% set segment = 'py-1 px-2.5 text-xs whitespace-nowrap text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 aria-pressed:bg-gray-200 aria-pressed:text-gray-900 dark:aria-pressed:bg-gray-950 dark:aria-pressed:text-white' %}
+
+<div id="connections" class="card" data-table-filter>
+    <div class="flex flex-wrap gap-3 justify-between items-center py-3 px-4">
+        <div class="flex flex-wrap gap-3 items-center">
+            <div class="flex overflow-hidden rounded-sm border border-gray-300 divide-x divide-gray-300 dark:border-gray-600 dark:divide-gray-600" role="group" aria-label="Filter by state">
+                <button type="button" class="{{ segment }}" aria-pressed="true" data-filter-tag="">All
+                    <span class="tabular-nums text-gray-500 dark:text-gray-400">{{ connections|length|number }}</span>
+                </button>
+                {% for state, count in states %}
+                    <button type="button" class="{{ segment }}" aria-pressed="false" data-filter-tag="{{ state }}"{{ state_names[state] is defined ? ' title="%s"'|format(state_names[state]|e('html_attr'))|raw : '' }}>
+                        <span class="font-mono">{{ state }}</span>
+                        <span class="tabular-nums text-gray-500 dark:text-gray-400">{{ count|number }}</span>
+                    </button>
+                {% endfor %}
             </div>
-            <div>
-                <h3 class="mb-1 text-xs font-bold uppercase text-gray-500 dark:text-gray-400">By client host</h3>
-                <div class="flex flex-wrap gap-2">
-                    {% for host, count in hosts %}
-                        <span class="inline-flex gap-1 items-center">{{ host }} {{ macros.badge(count|number, 'indigo') }}</span>
-                    {% endfor %}
-                </div>
-            </div>
+            <input type="search" placeholder="Filter by client address" aria-label="Filter by client address" data-filter-text
+                   class="py-1 px-2.5 w-56 text-sm bg-white rounded-sm border border-gray-300 focus:outline-hidden focus:ring-3 focus:ring-primary-200 focus:border-primary-300
+                   dark:text-white dark:bg-gray-800 dark:border-gray-600 dark:focus:ring-primary-500 dark:focus:border-primary-400">
+        </div>
+        <span class="text-xs text-gray-600 dark:text-gray-300">Snapshot · <a href="{{ link(['tab']) }}" class="font-semibold text-primary-500 hover:text-primary-700 dark:text-primary-400">Reload</a></span>
+    </div>
+
+    {% if hosts is not empty %}
+        <div class="flex flex-wrap gap-2 items-center px-4 pb-3 text-xs text-gray-600 dark:text-gray-300">
+            Client hosts:
+            {% for host, count in hosts %}
+                <button type="button" data-filter-fill="{{ host }}" class="py-0.5 px-2 font-mono bg-gray-100 rounded-sm dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700">
+                    {{ host }} <span class="tabular-nums text-gray-500 dark:text-gray-400">{{ count|number }}</span>
+                </button>
+            {% endfor %}
         </div>
     {% endif %}
 
-    <div class="overflow-hidden overflow-x-auto">
-        <table class="w-full text-left table-auto dark:text-gray-300">
+    <div class="overflow-x-auto">
+        <table class="w-full text-left dark:text-gray-300">
             <thead>
-            <tr class="border-t border-b border-gray-200 dark:border-gray-700 text-primary-900 dark:text-primary-400">
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">FD</th>
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">Address</th>
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">Accepted on</th>
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">State</th>
-                <th class="py-2 px-6 text-xs font-bold uppercase whitespace-nowrap">Idle</th>
+            <tr class="text-primary-900 dark:text-primary-400">
+                <th class="{{ head }} text-right w-16">FD</th>
+                <th class="{{ head }}">Client</th>
+                <th class="{{ head }}">Accepted on</th>
+                <th class="{{ head }}">State</th>
+                <th class="{{ head }}">Idle</th>
             </tr>
             </thead>
             <tbody>
             {% for connection in connections %}
-                <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ connection.fd }}</td>
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ connection.addr }}</td>
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">{{ connection.listen_addr ?: '-' }}</td>
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap"{{ connection.state_title ? ' title="%s"'|format(connection.state_title|e('html_attr'))|raw : '' }}><code>{{ connection.state }}</code></td>
-                    <td class="py-2 px-6 text-sm border-t border-gray-200 dark:text-gray-300 dark:border-gray-700 whitespace-nowrap">
-                        <div class="flex gap-3 items-center" title="On a log scale up to a day.">
-                            <div class="w-24 shrink-0">{{ macros.progress(connection.idle_percent, 'lower', null, 'info') }}</div>
-                            <span>{{ connection.idle|seconds }}</span>
+                {% set stale = connection.idle >= 3600 %}
+                <tr class="hover:bg-gray-50 dark:hover:bg-white/5" data-filter-row data-tags="{{ connection.state }}" data-text="{{ connection.addr }}">
+                    <td class="{{ cell }} text-right tabular-nums text-gray-600 dark:text-gray-300">{{ connection.fd }}</td>
+                    <td class="{{ cell }} font-mono">{{ connection.addr }}</td>
+                    <td class="{{ cell }} font-mono text-gray-600 dark:text-gray-300">{{ connection.listen_addr ?: '-' }}</td>
+                    <td class="{{ cell }} font-mono text-gray-600 dark:text-gray-300"{{ connection.state_title ? ' title="%s"'|format(connection.state_title|e('html_attr'))|raw : '' }}>{{ connection.state }}</td>
+                    <td class="{{ cell }} w-64">
+                        <div class="flex gap-3 items-center{{ stale ? ' opacity-50' : '' }}" title="{{ connection.idle|seconds }}">
+                            <div class="w-28 shrink-0">{{ macros.bar(connection.idle_percent) }}</div>
+                            <span class="tabular-nums">{{ connection.idle|seconds(units: 1) }}</span>
                         </div>
                     </td>
                 </tr>
             {% else %}
                 <tr>
-                    <td colspan="5" class="py-2 px-6 text-sm text-center border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">No client is connected.</td>
+                    <td colspan="5" class="{{ cell }} text-center text-gray-600 dark:text-gray-300">No client is connected.</td>
                 </tr>
             {% endfor %}
+            <tr class="hidden" data-filter-none>
+                <td colspan="5" class="{{ cell }} text-center text-gray-600 dark:text-gray-300">No connection matches the filters.</td>
+            </tr>
             </tbody>
         </table>
     </div>
 
-    {% if listeners is not empty %}
-        <p class="py-3 px-6 text-xs text-gray-600 border-t border-gray-200 dark:text-gray-300 dark:border-gray-700">
-            Listening on {{ listeners|join(', ') }}.
-        </p>
-    {% endif %}
+    <p class="py-2 px-4 text-xs text-gray-500 border-t border-gray-200 dark:text-gray-400 dark:border-gray-700">
+        <span data-filter-count>Showing {{ connections|length|number }} of {{ connections|length|number }}</span>.
+        Idle first, the bar is on a log scale up to a day, idle for an hour or more is dimmed.
+        Memcached cannot close a connection on request, the dashboard's own connection is in the list too.
+        {% if listeners is not empty %}Listening on {{ listeners|join(', ') }}.{% endif %}
+    </p>
 </div>

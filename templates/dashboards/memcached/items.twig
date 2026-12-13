@@ -1,12 +1,109 @@
-{% if items is not empty %}
-    <div class="sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4">
-        {% for item, data in items %}
-            {{ include('partials/panel.twig', {
-                panel_title: 'Item ' ~ item,
-                array: data,
-            }) }}
-        {% endfor %}
+{% import 'components/macros.twig' as macros %}
+{% set head = 'py-2 px-3 text-xs font-bold uppercase whitespace-nowrap' %}
+{% set cell = 'py-1.5 px-3 text-sm border-t border-gray-200 dark:border-gray-700 whitespace-nowrap' %}
+{% set num = cell ~ ' text-right tabular-nums' %}
+{% set dim = ' text-gray-400 dark:text-gray-500' %}
+{% set hidden = ' group-data-[hide-zero]/zero:hidden' %}
+{% set lru = [
+    {key: 'hot', label: 'hot', color: 'bg-red-400'},
+    {key: 'warm', label: 'warm', color: 'bg-amber-300'},
+    {key: 'cold', label: 'cold', color: 'bg-sky-400'},
+    {key: 'temp', label: 'temp', color: 'bg-gray-400'},
+] %}
+{% set counters = {
+    moves_to_cold: 'Moves to cold',
+    moves_to_warm: 'Moves to warm',
+    moves_within_lru: 'Moves within LRU',
+    reclaimed: 'Reclaimed',
+    expired_unfetched: 'Expired unfetched',
+    evicted: 'Evicted',
+    evicted_unfetched: 'Evicted unfetched',
+    evicted_active: 'Evicted active',
+    crawler_reclaimed: 'Crawler reclaimed',
+    crawler_items_checked: 'Crawler checked',
+    direct_reclaims: 'Direct reclaims',
+    tailrepairs: 'Tail repairs',
+    lrutail_reflocked: 'Tail reflocked',
+    outofmemory: 'OOM',
+} %}
+
+{% macro lru_cell(row, lru, prefix) %}
+    <div class="flex gap-2 items-center">
+        <div class="w-20 shrink-0">{{ macros.stacked(lru|map(part => part|merge({value: row[prefix ~ part.key]}))) }}</div>
+        <span class="text-xs text-gray-600 tabular-nums dark:text-gray-300">{{ lru|map(part => row[prefix ~ part.key]|number)|join(' · ') }}</span>
     </div>
-{% else %}
-    <div class="p-4 card text-center text-gray-600 dark:text-gray-300">No items.</div>
-{% endif %}
+{% endmacro %}
+
+{% import _self as items %}
+
+<div id="item_classes" class="group/zero card" data-hide-zero>
+    <div class="flex flex-wrap gap-3 justify-between items-center py-3 px-4">
+        <h2 class="text-sm font-bold uppercase text-primary-900 dark:text-primary-400">LRU per slab class</h2>
+        <div class="flex flex-wrap gap-4 items-center text-xs text-gray-600 dark:text-gray-300">
+            {% for part in lru %}
+                <span class="inline-flex gap-1.5 items-center"><span class="w-2.5 h-2.5 rounded-sm {{ part.color }}"></span>{{ part.label }}</span>
+            {% endfor %}
+            {% if zero is not empty %}
+                {{ macros.hide_zero('#item_classes', 'Hide all-zero columns') }}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left dark:text-gray-300">
+            <thead>
+            <tr class="text-primary-900 dark:text-primary-400">
+                <th class="{{ head }} text-right">Class</th>
+                <th class="{{ head }} text-right">Items</th>
+                <th class="{{ head }}">Hot · warm · cold · temp</th>
+                <th class="{{ head }} text-right">Age hot</th>
+                <th class="{{ head }} text-right">Age warm</th>
+                <th class="{{ head }} text-right">Oldest</th>
+                <th class="{{ head }}">Hits to hot · warm · cold · temp</th>
+                {% for field, title in counters %}
+                    <th class="{{ head }} text-right{{ zero[field] is defined ? hidden }}">{{ title }}</th>
+                {% endfor %}
+            </tr>
+            </thead>
+            <tbody>
+            {% for row in classes %}
+                <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
+                    <td class="{{ num }}">{{ row.id }}</td>
+                    <td class="{{ num }}{{ row.number ? '' : dim }}">{{ row.number|number }}</td>
+                    <td class="{{ cell }} min-w-56">{{ items.lru_cell(row, lru, 'number_') }}</td>
+                    {% for age in ['age_hot', 'age_warm', 'age'] %}
+                        <td class="{{ num }} text-gray-600 dark:text-gray-300" title="{{ row[age] ? row[age]|seconds : '' }}">{{ row[age] ? row[age]|seconds(units: 1) : '' }}</td>
+                    {% endfor %}
+                    <td class="{{ cell }} min-w-56">{{ items.lru_cell(row, lru, 'hits_to_') }}</td>
+                    {% for field, title in counters %}
+                        <td class="{{ num }}{{ row[field] ? '' : dim }}{{ zero[field] is defined ? hidden }}">{{ row[field]|number }}</td>
+                    {% endfor %}
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="{{ 7 + counters|length }}" class="{{ cell }} text-center text-gray-600 dark:text-gray-300">No items.</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+            {% if classes is not empty %}
+                <tfoot class="font-semibold">
+                <tr>
+                    <td class="{{ cell }}">Total</td>
+                    <td class="{{ num }}">{{ total.number|number }}</td>
+                    <td class="{{ cell }}">{{ items.lru_cell(total, lru, 'number_') }}</td>
+                    <td class="{{ cell }}" colspan="3"></td>
+                    <td class="{{ cell }}">{{ items.lru_cell(total, lru, 'hits_to_') }}</td>
+                    {% for field, title in counters %}
+                        <td class="{{ num }}{{ zero[field] is defined ? hidden }}">{{ total[field]|number }}</td>
+                    {% endfor %}
+                </tr>
+                </tfoot>
+            {% endif %}
+        </table>
+    </div>
+
+    <p class="py-2 px-4 text-xs text-gray-500 border-t border-gray-200 dark:text-gray-400 dark:border-gray-700">
+        New items start in hot, those used again move to warm, the rest age into cold, where they are evicted first. Temp holds items with a very short TTL.
+        {% if zero is not empty %}Columns that are 0 in every class are hidden.{% endif %}
+    </p>
+</div>

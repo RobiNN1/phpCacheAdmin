@@ -1,8 +1,19 @@
-<div class="sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4">
-    {% for command in commands %}
-        {{ include('partials/panel.twig', {
-            panel_title: command.title,
-            array: command.data,
-        }) }}
-    {% endfor %}
+{% import 'components/macros.twig' as macros %}
+
+<div class="flex flex-wrap gap-3 justify-between items-center mb-4">
+    <p class="text-sm text-gray-600 dark:text-gray-300">Totals since the start, rates per second since the previous refresh.</p>
+    <div class="flex flex-wrap gap-4 items-center">
+        <span class="inline-flex gap-1.5 items-center text-xs text-gray-600 dark:text-gray-300">
+            <span id="commands_dot" class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+            <span id="commands_state">Refreshing every {{ refresh }} s</span>
+        </span>
+        {{ macros.hide_zero('#commands', 'Hide counters at zero') }}
+        <button type="button" id="commands_pause" aria-pressed="false"
+                class="py-1 px-2 text-xs text-gray-900 bg-gray-100 rounded-sm dark:text-gray-100 dark:bg-gray-900 hover:bg-gray-300 dark:hover:bg-gray-700">Pause
+        </button>
+    </div>
+</div>
+
+<div id="commands" class="group/zero" data-hide-zero data-refresh="{{ refresh }}">
+    {{ include('dashboards/memcached/commands_table.twig') }}
 </div>

@@ -95,6 +95,8 @@ trait RedisHotKeys {
             'patterns'      => $this->hotPatternRows($patterns, $lfu, $sum, $tracked),
             'pattern_count' => count($patterns),
             'tiles'         => $this->hotTiles($scan, $data['total_keys'], $policy, $lfu, $sum, $tracked, $version),
+            // The counters start with traffic after the switch to LFU, and an unused key's counter decays to 0.
+            'notice'        => $lfu && $sum === 0 ? 'Every access counter is 0. Redis counts the accesses only from the switch to an LFU policy on, and the counter of a key that is not used decays over time (lfu-decay-time), so the ranking fills in with traffic.' : null,
         ];
 
         return $data;

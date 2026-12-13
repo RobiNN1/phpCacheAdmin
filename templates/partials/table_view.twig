@@ -11,7 +11,8 @@
                 {% set is_active = sortcol == item.sort %}
                 {% set data_sort = item.sort ? ' data-sortdir="%s" data-sortcol="%s"'|format(sortdir, item.sort)|raw : '' %}
 
-                <th class="px-3 py-2 text-xs font-bold uppercase whitespace-nowrap{{ item.class|space }}">
+                {% set numeric = item.sort starts with 'bytes_' or item.sort starts with 'number_' %}
+                <th class="px-3 py-2 text-xs font-bold uppercase whitespace-nowrap{{ numeric ? ' text-right' }}{{ item.class|space }}">
                     {% if item.sort %}
                         {% set page_only = item.page_sort|default(false) or page_sort_only %}
                         {% set sort_title = page_sort_only
@@ -41,6 +42,7 @@
                 {% for item_key, item in key.info %}
                     {% set is_title = item_key == 'title' or (item_key == 'link_title' and view_key) %}
                     {% set td_class = is_title ? ' max-w-xs md:max-w-md truncate hover:text-clip hover:break-all hover:whitespace-normal' : '' %}
+                    {% set td_class = td_class ~ (item_key starts with 'bytes_' or item_key starts with 'number_' ? ' text-right tabular-nums' : '') %}
                     <td class="px-3 py-2 border-b border-gray-200 text-sm{{ td_class }}{{ classes[loop.index]|space }} dark:border-gray-700 dark:text-gray-300">
                         {% if item_key == 'link_title' and view_key %}
                             {% set link = view_key|replace({__key__: key.key|url_encode}) %}

@@ -1,27 +1,59 @@
 {% import 'components/macros.twig' as macros %}
-<div class="md:grid md:grid-cols-2 md:gap-4">
-    {% for panel in panels %}
-        {{ include('partials/panel.twig', {
-            panel_title: panel.title,
-            array: panel.data,
-        }) }}
+{% set label = 'text-xs font-bold uppercase text-primary-900 dark:text-primary-400' %}
+
+<div class="grid grid-cols-1 gap-4 mb-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% for tile in resources %}
+        <div class="p-4 card">
+            <h3 class="{{ label }}">{{ tile.label }}</h3>
+            <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
+                {{ tile.value }}
+                {% if tile.percent is not null and tile.label != 'CPU usage' %}
+                    <span class="text-sm font-normal text-gray-500 dark:text-gray-400">{{ tile.percent|number(1) }}%</span>
+                {% endif %}
+            </p>
+            {% if tile.percent is not null %}
+                <div class="mt-2">{{ macros.progress(tile.percent) }}</div>
+            {% endif %}
+            <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ tile.note }}</p>
+        </div>
     {% endfor %}
 </div>
 
-{{ include('components/button.twig', {
-    text: 'PHP Info',
-    link: link([], {moreinfo: 1}),
-    class: 'mb-4',
-}) }}
-
-<div class="mb-4 text-lg font-semibold">Loaded PHP extensions ({{ extensions|length }})</div>
-
-<div>
-    {% for extension in extensions %}
-        <a href="{{ link([''], {moreinfo: 1}) ~ '#module_' ~ extension|replace({' ': '+'})|lower }}">
-            {{ macros.badge(extension, 'blue', 'm-1') }}
-        </a>
+<div class="grid grid-cols-2 gap-4 mb-4 sm:grid-cols-3">
+    {% for name, value in php|merge(server) %}
+        {{ macros.tile({label: name, value: value, small: true}) }}
     {% endfor %}
 </div>
 
-<small class="text-xs">You can click on these badges, and it will redirect you to the appropriate section in phpinfo().</small>
+<div class="grid grid-cols-1 gap-4 mb-4 lg:grid-cols-2">
+    <div class="p-4 card">
+        <h3 class="{{ label }}">Loaded php.ini</h3>
+        <p class="mt-1 font-mono text-sm text-gray-900 break-all dark:text-white">{{ ini_file }}</p>
+    </div>
+    <div class="p-4 card">
+        <h3 class="{{ label }}">Disabled functions ({{ disabled|length }})</h3>
+        {% if disabled is empty %}
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">None</p>
+        {% else %}
+            <div class="flex flex-wrap gap-1.5 mt-2">
+                {% for function in disabled %}
+                    <span class="py-0.5 px-2 font-mono text-xs bg-gray-100 rounded-sm dark:bg-gray-800 dark:text-gray-300">{{ function }}</span>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="p-4 card">
+    <div class="flex flex-wrap gap-3 justify-between items-center mb-3">
+        <h3 class="{{ label }}">Loaded extensions ({{ extensions|length }})</h3>
+        {{ include('components/button.twig', {text: 'PHP Info', link: link([], {moreinfo: 1})}) }}
+    </div>
+    <div class="flex flex-wrap gap-1.5">
+        {% for extension in extensions %}
+            <a href="{{ link([''], {moreinfo: 1}) ~ '#module_' ~ extension|replace({' ': '+'})|lower }}"
+               class="py-0.5 px-2 font-mono text-xs bg-gray-100 rounded-sm dark:bg-gray-800 dark:text-gray-300 hover:bg-primary-100 hover:text-primary-900 dark:hover:bg-gray-700">{{ extension }}</a>
+        {% endfor %}
+    </div>
+    <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Each extension links to its section of phpinfo().</p>
+</div>

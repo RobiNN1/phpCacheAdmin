@@ -97,11 +97,15 @@ class MemcachedDashboard implements DashboardInterface {
             $this->memcached = $this->connect($this->servers[$this->current_server]);
 
             if (isset($_GET['panels'])) {
-                return Helpers::getPanelsJson($this->getPanelsData(Http::get('tab') === 'commands_stats'));
+                return Helpers::getPanelsJson($this->getPanelsData());
             }
 
             if (isset($_GET['metrics'])) {
                 return (new MemcachedMetrics($this->memcached, $this->servers, $this->current_server))->collectAndRespond();
+            }
+
+            if (isset($_GET['commands'])) {
+                return $this->template->render('dashboards/memcached/commands_table', $this->commandsStatsTab());
             }
 
             if (isset($_GET['watcher'])) {

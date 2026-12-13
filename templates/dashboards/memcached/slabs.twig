@@ -1,33 +1,119 @@
-{% set wasted_percentage = meta.total_malloced > 0 ? (total_wasted / meta.total_malloced * 100)|round(2) : 0 %}
+{% import 'components/macros.twig' as macros %}
+{% set head = 'py-2 px-3 text-xs font-bold uppercase whitespace-nowrap' %}
+{% set cell = 'py-1.5 px-3 text-sm border-t border-gray-200 dark:border-gray-700 whitespace-nowrap' %}
+{% set num = cell ~ ' text-right tabular-nums' %}
+{% set dim = ' text-gray-400 dark:text-gray-500' %}
+{% set hidden = ' group-data-[hide-zero]/zero:hidden' %}
+{% set lru = [
+    {key: 'hot', label: 'hot', color: 'bg-red-400'},
+    {key: 'warm', label: 'warm', color: 'bg-amber-300'},
+    {key: 'cold', label: 'cold', color: 'bg-sky-400'},
+] %}
 
-<div class="mb-4 card">
-    <div class="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
-        {% set tiles = [
-            {label: 'Allocated to slab pages', value: meta.total_malloced|bytes, color: 'text-gray-900 dark:text-white'},
-            {label: 'Memory wasted', value: total_wasted|bytes ~ ' (' ~ wasted_percentage ~ '%)', color: wasted_percentage > 50 ? 'text-red-600 dark:text-red-400' : (wasted_percentage > 25 ? 'text-orange-600 dark:text-orange-400' : 'text-gray-900 dark:text-white')},
-            {label: 'Used slabs', value: used_slabs ~ ' / ' ~ slabs|length, color: 'text-gray-900 dark:text-white'},
-            {label: 'Active slabs', value: meta.active_slabs|default(0), color: 'text-gray-900 dark:text-white'},
-        ] %}
+<div class="grid grid-cols-2 gap-4 mb-4 md:grid-cols-5">
+    {% for tile in [
+        {label: 'Slab classes', value: classes|length},
+        {label: 'Allocated', value: malloced|bytes},
+        {label: 'Wasted in used chunks', value: total.wasted|default(0)|bytes},
+        {label: 'Evicted', value: total.evicted|default(0)|number, zero: not total.evicted|default(0)},
+        {label: 'Out of memory', value: total.outofmemory|default(0)|number, zero: not total.outofmemory|default(0)},
+    ] %}
+        {{ macros.tile(tile) }}
+    {% endfor %}
+</div>
 
-        {% for tile in tiles %}
-            <div>
-                <div class="text-xl font-semibold {{ tile.color }}">{{ tile.value }}</div>
-                <div class="text-xs text-gray-600 dark:text-gray-300">{{ tile.label }}</div>
-            </div>
-        {% endfor %}
+<div id="slab_classes" class="group/zero card" data-hide-zero>
+    <div class="flex flex-wrap gap-3 justify-between items-center py-3 px-4">
+        <h2 class="text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Classes</h2>
+        <div class="flex flex-wrap gap-4 items-center text-xs text-gray-600 dark:text-gray-300">
+            {% for part in lru %}
+                <span class="inline-flex gap-1.5 items-center"><span class="w-2.5 h-2.5 rounded-sm {{ part.color }}"></span>{{ part.label }}</span>
+            {% endfor %}
+            {% if zero is not empty %}
+                {{ macros.hide_zero('#slab_classes', 'Hide all-zero columns') }}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left dark:text-gray-300">
+            <thead>
+            <tr class="text-primary-900 dark:text-primary-400">
+                <th class="{{ head }} text-right">Class</th>
+                <th class="{{ head }} text-right">Chunk</th>
+                <th class="{{ head }} text-right">Pages</th>
+                <th class="{{ head }}">Chunks used</th>
+                <th class="{{ head }} text-right">Items</th>
+                <th class="{{ head }}">Hot · warm · cold</th>
+                <th class="{{ head }} text-right">Oldest</th>
+                <th class="{{ head }} text-right">Requested</th>
+                <th class="{{ head }} text-right">Wasted</th>
+                <th class="{{ head }} text-right{{ zero.evicted is defined ? hidden }}">Evicted</th>
+                <th class="{{ head }} text-right{{ zero.evicted_unfetched is defined ? hidden }}">Never fetched</th>
+                <th class="{{ head }} text-right{{ zero.outofmemory is defined ? hidden }}">OOM</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for row in classes %}
+                <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
+                    <td class="{{ num }}">{{ row.id }}</td>
+                    <td class="{{ num }} text-gray-600 dark:text-gray-300">{{ row.chunk_size|bytes }}</td>
+                    <td class="{{ num }}{{ row.pages ? '' : dim }}">{{ row.pages|number }}</td>
+                    <td class="{{ cell }} min-w-48">
+                        <div class="flex gap-2 items-center">
+                            <div class="w-20 shrink-0">{{ macros.bar(row.total_chunks ? row.used_chunks / row.total_chunks * 100 : 0) }}</div>
+                            <span class="text-xs text-gray-600 tabular-nums dark:text-gray-300">{{ row.used_chunks|number }} / {{ row.total_chunks|number }}</span>
+                        </div>
+                    </td>
+                    <td class="{{ num }}{{ row.items ? '' : dim }}">{{ row.items|number }}</td>
+                    <td class="{{ cell }} min-w-48">
+                        <div class="flex gap-2 items-center">
+                            <div class="w-20 shrink-0">{{ macros.stacked(lru|map(part => part|merge({value: row[part.key]}))) }}</div>
+                            <span class="text-xs text-gray-600 tabular-nums dark:text-gray-300">{{ row.hot|number }} · {{ row.warm|number }} · {{ row.cold|number }}</span>
+                        </div>
+                    </td>
+                    <td class="{{ num }} text-gray-600 dark:text-gray-300" title="{{ row.age ? row.age|seconds : '' }}">{{ row.age ? row.age|seconds(units: 1) : '' }}</td>
+                    <td class="{{ num }}{{ row.requested ? '' : dim }}">{{ row.requested|bytes }}</td>
+                    <td class="{{ num }}{{ row.wasted ? '' : dim }}">{{ row.wasted|bytes }}</td>
+                    <td class="{{ num }}{{ row.evicted ? '' : dim }}{{ zero.evicted is defined ? hidden }}">{{ row.evicted|number }}</td>
+                    <td class="{{ num }}{{ row.evicted_unfetched ? '' : dim }}{{ zero.evicted_unfetched is defined ? hidden }}">{{ row.evicted_unfetched|number }}</td>
+                    <td class="{{ num }}{{ row.outofmemory ? '' : dim }}{{ zero.outofmemory is defined ? hidden }}">{{ row.outofmemory|number }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="12" class="{{ cell }} text-center text-gray-600 dark:text-gray-300">No slab class allocated yet.</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+            {% if classes is not empty %}
+                <tfoot class="font-semibold">
+                <tr>
+                    <td class="{{ cell }}">Total</td>
+                    <td class="{{ cell }}"></td>
+                    <td class="{{ num }}">{{ total.pages|number }}</td>
+                    <td class="{{ cell }} text-xs tabular-nums">{{ total.used_chunks|number }} / {{ total.total_chunks|number }}</td>
+                    <td class="{{ num }}">{{ total.items|number }}</td>
+                    <td class="{{ cell }}">
+                        <div class="flex gap-2 items-center">
+                            <div class="w-20 shrink-0">{{ macros.stacked(lru|map(part => part|merge({value: total[part.key]}))) }}</div>
+                            <span class="text-xs tabular-nums">{{ total.hot|number }} · {{ total.warm|number }} · {{ total.cold|number }}</span>
+                        </div>
+                    </td>
+                    <td class="{{ cell }}"></td>
+                    <td class="{{ num }}">{{ total.requested|bytes }}</td>
+                    <td class="{{ num }}">{{ total.wasted|bytes }}</td>
+                    <td class="{{ num }}{{ zero.evicted is defined ? hidden }}">{{ total.evicted|number }}</td>
+                    <td class="{{ num }}{{ zero.evicted_unfetched is defined ? hidden }}">{{ total.evicted_unfetched|number }}</td>
+                    <td class="{{ num }}{{ zero.outofmemory is defined ? hidden }}">{{ total.outofmemory|number }}</td>
+                </tr>
+                </tfoot>
+            {% endif %}
+        </table>
     </div>
 
     <p class="py-2 px-4 text-xs text-gray-500 border-t border-gray-200 dark:text-gray-400 dark:border-gray-700">
-        Wasted memory is the space allocated to slab pages that does not hold item data: free chunks plus the unused space inside each used chunk.
-        A high share means the chunk sizes do not fit your values well.
+        Wasted is the space in used chunks beyond what their items asked for, free chunks are still available.
+        A large share means the chunk sizes do not fit your values well.
+        {% if zero is not empty %}Columns that are 0 in every class are hidden.{% endif %}
     </p>
-</div>
-
-<div class="sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4">
-    {% for slab, data in slabs %}
-        {{ include('partials/panel.twig', {
-            panel_title: 'Slab ' ~ slab,
-            array: data,
-        }) }}
-    {% endfor %}
 </div>

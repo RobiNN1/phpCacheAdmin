@@ -166,6 +166,10 @@ class RedisDashboard implements DashboardInterface {
                 return $this->consoleAjax();
             }
 
+            if (isset($_GET['commands'])) {
+                return $this->template->render('dashboards/redis/commands_table', $this->commandsTab());
+            }
+
             if (isset($_GET['view'], $_GET['key'])) {
                 return $this->viewKey();
             }

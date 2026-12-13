@@ -2004,12 +2004,145 @@ class NamespaceView {
     }
 }
 
+// The side panels are closed on a phone unless they were opened there before, and always open on a wider screen.
+const init_side_panels = () => {
+    const details = document.querySelector('[data-side-panels]');
+    const narrow = window.matchMedia('(max-width: 767px)');
+
+    if (!details) {
+        return;
+    }
+
+    const stored = () => {
+        try {
+            return localStorage.getItem('pca_side_panels') === 'open';
+        } catch {
+            return false;
+        }
+    };
+
+    const apply = () => {
+        details.open = !narrow.matches || stored();
+    };
+
+    details.addEventListener('toggle', () => {
+        if (narrow.matches) {
+            try {
+                localStorage.setItem('pca_side_panels', details.open ? 'open' : 'closed');
+            } catch {
+                // Private mode, it opens closed again.
+            }
+        }
+    });
+
+    narrow.addEventListener('change', apply);
+    apply();
+};
+
+// The checkbox of the hide_zero macro, the cells hide by CSS while the target has data-hide-zero.
+const init_hide_zero = () => {
+    document.querySelectorAll('[data-hide-zero-for]').forEach(checkbox => {
+        const target = document.querySelector(checkbox.dataset.hideZeroFor);
+
+        checkbox.addEventListener('change', () => target?.toggleAttribute('data-hide-zero', checkbox.checked));
+    });
+};
+
+// Client lists (Memcached Connections, Redis Clients): one tag at a time (a state or a flag) and a text filter.
+const init_table_filter = (card) => {
+    const rows = [...card.querySelectorAll('[data-filter-row]')];
+    const input = card.querySelector('[data-filter-text]');
+    const buttons = card.querySelectorAll('[data-filter-tag]');
+    const count = card.querySelector('[data-filter-count]');
+    let tag = '';
+
+    const apply = () => {
+        const text = input.value.trim().toLowerCase();
+        let shown = 0;
+
+        rows.forEach(row => {
+            const tags = row.dataset.tags ? row.dataset.tags.split('|') : [];
+            const visible = (tag === '' || tags.includes(tag)) && row.dataset.text.toLowerCase().includes(text);
+            row.classList.toggle('hidden', !visible);
+            shown += visible ? 1 : 0;
+        });
+
+        card.querySelector('[data-filter-none]')?.classList.toggle('hidden', shown > 0 || rows.length === 0);
+        count.textContent = `Showing ${number_format(shown)} of ${number_format(rows.length)}`;
+    };
+
+    buttons.forEach(button => button.addEventListener('click', () => {
+        tag = button.dataset.filterTag;
+        buttons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+        apply();
+    }));
+
+    card.querySelectorAll('[data-filter-fill]').forEach(fill => fill.addEventListener('click', () => {
+        input.value = fill.dataset.filterFill;
+        apply();
+    }));
+
+    input.addEventListener('input', apply);
+};
+
+// Memcached Commands tab: reloads its table, the rates are counted since the previous reload.
+const init_commands_refresh = () => {
+    const container = document.getElementById('commands');
+
+    if (!container) {
+        return;
+    }
+
+    const seconds = parseInt(container.dataset.refresh, 10) || 5;
+    const pause = document.getElementById('commands_pause');
+    const state = document.getElementById('commands_state');
+    const dot = document.getElementById('commands_dot');
+    let timer = null;
+
+    const reload = () => {
+        if (document.hidden) {
+            return;
+        }
+
+        ajax('commands', request => {
+            if (ajax_ok(request)) {
+                container.innerHTML = request.response;
+            }
+        });
+    };
+
+    const run = (running) => {
+        clearInterval(timer);
+        timer = running ? setInterval(reload, seconds * 1000) : null;
+        pause.textContent = running ? 'Pause' : 'Resume';
+        pause.setAttribute('aria-pressed', String(!running));
+        state.textContent = running ? `Refreshing every ${seconds} s` : 'Paused';
+        dot.classList.toggle('animate-pulse', running);
+        dot.classList.toggle('bg-green-500', running);
+        dot.classList.toggle('bg-gray-400', !running);
+    };
+
+    pause.addEventListener('click', () => {
+        if (timer === null) {
+            reload();
+        }
+
+        run(timer === null);
+    });
+
+    run(true);
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const treeview_element = document.querySelector('.treeview');
     const tree_view = treeview_element ? new TreeView(treeview_element) : null;
 
     new KeyList(tree_view);
     ttl_countdown();
+    init_hide_zero();
+    init_side_panels();
+    init_commands_refresh();
+    document.querySelectorAll('[data-table-filter]').forEach(init_table_filter);
     document.querySelectorAll('.namespaceview').forEach(element => new NamespaceView(element));
 
     document.querySelectorAll('[data-tabs-overflow]').forEach(nav => new TabsOverflow(nav));

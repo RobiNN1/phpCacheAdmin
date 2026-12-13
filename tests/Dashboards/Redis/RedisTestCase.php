@@ -13,6 +13,7 @@ use Iterator;
 use JsonException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionException;
 use ReflectionProperty;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\Dashboards\DashboardException;
@@ -1768,7 +1769,7 @@ abstract class RedisTestCase extends TestCase {
     public function testClientsTab(): void {
         Request::setGet('tab', 'clients');
 
-        $this->assertStringContainsString('Connected clients', $this->dashboard->dashboard());
+        $this->assertStringContainsString('This dashboard', $this->dashboard->dashboard()); // its own connection is listed
     }
 
     /**
@@ -2618,6 +2619,65 @@ abstract class RedisTestCase extends TestCase {
 
     /**
      * @throws Exception
+     */
+    public function testCommandsData(): void {
+        $commandstats = [
+            'cmdstat_get'        => ['calls' => '100', 'usec' => '300', 'rejected_calls' => '0', 'failed_calls' => '0'],
+            'cmdstat_config|set' => ['calls' => '4', 'usec' => '8', 'rejected_calls' => '0', 'failed_calls' => '1'],
+        ];
+        $stats = ['keyspace_hits' => 90, 'keyspace_misses' => 10, 'total_commands_processed' => 104, 'total_error_replies' => 3];
+
+        $data = $this->dashboard->commandsData($stats, $commandstats, ['errorstat_ERR' => ['count' => '3']], null);
+        $this->assertSame(['get', 'config set'], array_column($data['commands'], 'name'));
+        $this->assertEqualsWithDelta(3.0, $data['commands'][0]['average'], 0.001); // usec / calls
+        $this->assertEqualsWithDelta(90.0, $data['keyspace']['ratio'], 0.001);
+        $this->assertNull($data['keyspace']['recent']);
+        $this->assertSame(['ERR' => 3], $data['errors']['types']);
+        $this->assertSame(['rejected' => false, 'failed' => true], $data['columns']);
+        $this->assertSame(0, $data['idle']); // nothing to compare with yet
+
+        // Since the previous refresh: the busiest command first, the idle one counted.
+        $data = $this->dashboard->commandsData($stats, $commandstats, [], ['cmdstat_get' => 0.0, 'cmdstat_config|set' => 2.0, 'keyspace_hits' => 3.0, 'keyspace_misses' => 1.0]);
+        $this->assertSame(['config set', 'get'], array_column($data['commands'], 'name'));
+        $this->assertEqualsWithDelta(100.0, $data['commands'][0]['share'], 0.001);
+        $this->assertSame(1, $data['idle']);
+        $this->assertEqualsWithDelta(75.0, $data['keyspace']['recent'], 0.001);
+    }
+
+    public function testServerFeatures(): void {
+        $server = ['version' => '6.2.0', 'policy' => 'noeviction', 'keys' => true, 'memory' => true, 'hash_ttl' => false, 'latency_threshold' => 0, 'json' => false, 'vectorset' => false];
+        $available = fn (array $server): array => array_column($this->dashboard->serverFeatures($server), 'available', 'label');
+
+        $old = $available($server);
+        $this->assertFalse($old['Browsing without touching']);
+        $this->assertTrue($old['Type filter in SCAN']);
+        $this->assertFalse($old['Hot keys by use']);
+        $this->assertFalse($old['Latency monitor']);
+
+        $new = $available(['version' => '8.0.0', 'policy' => 'allkeys-lfu', 'hash_ttl' => true, 'latency_threshold' => 100, 'json' => true, 'vectorset' => true] + $server);
+        $this->assertNotContains(false, $new);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCommandsClientsAndMoreInfoTabs(): void {
+        $tabs = ['commands' => 'Hide idle commands', 'clients' => 'Filter by address, name, user or command', 'moreinfo' => 'Detected features'];
+
+        foreach ($tabs as $tab => $text) {
+            Request::get(['db' => 10, 'tab' => $tab]);
+            $this->assertStringContainsString($text, $this->dashboard->dashboard(), $tab);
+        }
+
+        // The Commands tab reloads only its table.
+        Request::get(['db' => 10, 'tab' => 'commands', 'ajax' => '', 'commands' => '']);
+        $table = $this->dashboard->ajax();
+        $this->assertStringContainsString('Keyspace', $table);
+        $this->assertStringNotContainsString('Hide idle commands', $table);
+    }
+
+    /**
+     * @throws ReflectionException
      */
     public function testClusterScanCursor(): void {
         $this->assertSame([0, '0'], $this->callPrivate($this->redis, 'splitClusterCursor', '0'));

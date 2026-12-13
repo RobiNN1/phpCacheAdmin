@@ -80,7 +80,8 @@
                 {% set delete_all_form %}
                     <form id="delete_all_form" class="flex flex-col gap-3 text-sm text-gray-700 dark:text-gray-200">
                         <p>
-                            All {{ all_keys|number }} {{ noun }} on <strong>{{ server_name }}</strong>{{ delete_scope is defined ? ', ' ~ delete_scope }}
+                            All {{ all_keys|number }} {{ noun }} on
+                            <strong>{{ server_name }}</strong>{{ delete_scope is defined ? ', ' ~ delete_scope }}
                             will be deleted. This cannot be undone.
                         </p>
                         <label for="delete_all_name">Type <strong>{{ server_name }}</strong> to confirm.</label>

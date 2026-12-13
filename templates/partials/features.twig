@@ -1,0 +1,20 @@
+<div class="mb-4 card">
+    <div class="flex flex-wrap gap-3 justify-between items-center py-3 px-4">
+        <h2 class="text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Detected features</h2>
+        <span class="text-xs text-gray-600 dark:text-gray-300">{{ product }} <span class="font-mono">{{ version }}</span></span>
+    </div>
+    <div class="grid border-t border-gray-200 sm:grid-cols-2 lg:grid-cols-3 dark:border-gray-700">
+        {% for feature in features %}
+            <div class="flex gap-3 items-start py-3 px-4 border-b border-gray-200 dark:border-gray-700">
+                <span class="mt-1 w-2 h-2 rounded-full shrink-0 {{ feature.available ? 'bg-green-500' : 'bg-orange-500' }}"></span>
+                <div>
+                    <div class="text-sm font-semibold text-gray-900 dark:text-white">
+                        {{ feature.label }}
+                        <span class="ml-1 text-xs font-normal {{ feature.available ? 'text-green-700 dark:text-green-400' : 'text-orange-700 dark:text-orange-400' }}">{{ feature.available ? 'available' : 'unavailable' }}</span>
+                    </div>
+                    <p class="text-xs text-gray-600 dark:text-gray-300">{{ feature.note }}</p>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>

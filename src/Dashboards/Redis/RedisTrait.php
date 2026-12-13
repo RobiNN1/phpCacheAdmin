@@ -25,6 +25,7 @@ trait RedisTrait {
     use RedisHealth;
     use RedisAnalysis;
     use RedisHotKeys;
+    use RedisCommands;
     use RedisLatency;
     use RedisClients;
     use RedisKeyView;
@@ -42,6 +43,7 @@ trait RedisTrait {
         'keys'     => 'Keys',
         'analysis' => 'Analysis',
         'hotkeys'  => 'Hot keys',
+        'commands' => 'Commands',
         'slowlog'  => 'Slow Log',
         'latency'  => 'Latency',
         'metrics'  => 'Metrics',
@@ -78,10 +80,68 @@ trait RedisTrait {
                 $info += Helpers::getExtIniInfo('redis');
             }
 
-            return ['array' => Helpers::convertTypesToString($info)];
+            return ['array' => Helpers::convertTypesToString($info)] + $this->detectedFeatures($info);
         } catch (Exception $e) {
             return ['tab_error' => $e->getMessage()];
         }
+    }
+
+    /**
+     * @param array<string, mixed> $info
+     *
+     * @return array{version: string, features: array<int, array{label: string, available: bool, note: string}>}
+     *
+     * @throws Exception
+     */
+    private function detectedFeatures(array $info): array {
+        $version = (string) ($info['server']['redis_version'] ?? '');
+
+        try {
+            $threshold = $this->isCommandSupported('CONFIG') ? $this->latencyThreshold() : null;
+        } catch (Exception) {
+            $threshold = null; // e.g. no @admin permission
+        }
+
+        return [
+            'version'  => $version,
+            'features' => $this->serverFeatures([
+                'version'           => $version,
+                'policy'            => (string) ($info['memory']['maxmemory_policy'] ?? ''),
+                'keys'              => $this->isCommandSupported('KEYS'),
+                'memory'            => $this->isCommandSupported('MEMORY'),
+                'hash_ttl'          => $this->isCommandSupported('HTTL'),
+                'latency_threshold' => $threshold,
+                'json'              => $this->redis->checkModule('ReJSON'),
+                'vectorset'         => $this->redis->checkModule('vectorset'),
+            ]),
+        ];
+    }
+
+    /**
+     * What the dashboard can do with this server, like the detected features of the Go memcached-manager.
+     *
+     * @param array{version: string, policy: string, keys: bool, memory: bool, hash_ttl: bool, latency_threshold: int|null, json: bool, vectorset: bool} $server
+     *
+     * @return array<int, array{label: string, available: bool, note: string}>
+     */
+    public function serverFeatures(array $server): array {
+        $since = static fn (string $minimum): bool => version_compare($server['version'], $minimum, '>=');
+        $lfu = str_contains($server['policy'], 'lfu');
+        $threshold = $server['latency_threshold'];
+        $feature = static fn (string $label, bool $available, string $yes, string $no): array => ['label' => $label, 'available' => $available, 'note' => $available ? $yes : $no];
+
+        return [
+            $feature('Browsing without touching', $since('7.2'), 'CLIENT NO-TOUCH, viewing keys keeps their LRU/LFU and idle time', 'viewing a key counts as using it, needs 7.2'),
+            $feature('KEYS', $server['keys'], 'small databases are listed at once', 'disabled, the key list always uses SCAN'),
+            $feature('Type filter in SCAN', $since('6.0'), 'SCAN TYPE, Redis skips the other types', 'filtered after the scan, needs 6.0'),
+            $feature('Key sizes', $server['memory'], 'MEMORY USAGE, in the key list, namespaces and Analysis', 'MEMORY is disabled or needs 4.0'),
+            $feature('Hot keys by use', $lfu, 'OBJECT FREQ under '.$server['policy'], 'ranked by idle time, an LFU maxmemory-policy counts the accesses'),
+            $feature('Hash field TTL', $server['hash_ttl'], 'HTTL, per field in the key view', 'needs 7.4'),
+            $feature('Latency percentiles', $since('7.0'), 'INFO latencystats in the Latency tab', 'needs 7.0'),
+            $feature('Latency monitor', $threshold !== null && $threshold > 0, 'events over '.$threshold.' ms', $threshold === null ? 'CONFIG is not allowed' : 'off, set the threshold in the Latency tab'),
+            $feature('JSON', $server['json'], 'JSON keys, the RedisJSON module', 'the RedisJSON module is not loaded'),
+            $feature('Vector sets', $server['vectorset'], 'vector set keys', 'needs 8.0'),
+        ];
     }
 
     /**
@@ -295,12 +355,13 @@ trait RedisTrait {
             'keys' => $this->keysTab(),
             'analysis' => $this->analysisTab(),
             'hotkeys' => $this->hotkeysTab(),
+            'commands' => $this->commandsTab(),
             'slowlog' => $this->slowlogTab(),
             'latency' => $this->latencyTab(),
             'metrics' => $this->metricsTab(),
             'clients' => $this->clientsTab(),
             'profiler' => $this->profilerTab(),
-            'moreinfo' => ['data' => $this->moreinfoTab(), 'tpl' => 'partials/info_table'],
+            'moreinfo' => $this->moreinfoTab(),
             default => [],
         };
 

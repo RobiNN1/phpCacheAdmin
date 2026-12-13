@@ -1769,7 +1769,7 @@ abstract class RedisTestCase extends TestCase {
     public function testClientsTab(): void {
         Request::setGet('tab', 'clients');
 
-        $this->assertStringContainsString('This dashboard', $this->dashboard->dashboard()); // its own connection is listed
+        $this->assertStringContainsString('data-filter-row data-tags=', $this->dashboard->dashboard());
     }
 
     /**

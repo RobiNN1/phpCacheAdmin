@@ -348,9 +348,10 @@ trait RedisTrait {
      * @throws Exception
      */
     private function mainDashboard(): string {
-        $tab = $this->currentTab();
-
-        $tab_data = match ($tab) {
+        return Helpers::route([
+            'view,key' => $this->viewKey(...),
+            'form'     => $this->form(...),
+        ], fn (): string => $this->renderTab(match ($this->currentTab()) {
             'keys' => $this->keysTab(),
             'analysis' => $this->analysisTab(),
             'hotkeys' => $this->hotkeysTab(),
@@ -362,15 +363,6 @@ trait RedisTrait {
             'profiler' => $this->profilerTab(),
             'moreinfo' => $this->moreinfoTab(),
             default => [],
-        };
-
-        $tpl = $tab_data['tpl'] ?? 'dashboards/redis/'.$tab;
-        $data = $tab_data['data'] ?? $tab_data;
-
-        if (isset($data['tab_error'])) {
-            return htmlspecialchars((string) $data['tab_error']);
-        }
-
-        return $this->template->render($tpl, $data);
+        }));
     }
 }

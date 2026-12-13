@@ -14,7 +14,9 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RobiNN\Pca\Config;
-use RobiNN\Pca\Dashboards\TabsTrait;
+use RobiNN\Pca\Dashboards\Memcached\MemcachedDashboard;
+use RobiNN\Pca\Dashboards\Redis\RedisDashboard;
+use RobiNN\Pca\Template;
 
 final class ConfigTest extends TestCase {
     /**
@@ -57,63 +59,36 @@ final class ConfigTest extends TestCase {
         Config::setConfigPath($this->config_file);
     }
 
-    private function currentTab(string $dashboard): string {
-        $tabs = new class($dashboard) {
-            use TabsTrait;
-
-            /**
-             * @var array<string, string>
-             */
-            private array $tabs = ['keys' => 'Keys', 'analysis' => 'Analysis', 'commands_stats' => 'Commands Stats'];
-
-            public function __construct(private readonly string $key) {
-            }
-
-            /**
-             * @return array<string, string>
-             */
-            public function dashboardInfo(): array {
-                return ['key' => $this->key];
-            }
-
-            public function tab(): string {
-                return $this->currentTab();
-            }
-        };
-
-        return $tabs->tab();
-    }
-
     public function testDefaultTabIsTheFirstOneWhenNotSet(): void {
         $this->setConfig('[]');
 
-        $this->assertSame('keys', $this->currentTab('redis'));
+        $this->assertSame('keys', (new RedisDashboard(new Template()))->currentTab());
     }
 
     public function testDefaultTabFromConfig(): void {
         $this->setConfig("['defaulttabs' => ['redis' => 'analysis']]");
 
-        $this->assertSame('analysis', $this->currentTab('redis'));
+        $this->assertSame('analysis', (new RedisDashboard(new Template()))->currentTab());
     }
 
     public function testTabInUrlWinsOverDefaultTab(): void {
         $this->setConfig("['defaulttabs' => ['redis' => 'analysis']]");
         Request::setGet('tab', 'keys');
 
-        $this->assertSame('keys', $this->currentTab('redis'));
+        $this->assertSame('keys', (new RedisDashboard(new Template()))->currentTab());
     }
 
     public function testUnavailableDefaultTabFallsBackToTheFirstOne(): void {
-        $this->setConfig("['defaulttabs' => ['redis' => 'console']]"); // E.g. removed when the consoles are disabled.
+        $this->setConfig("['console' => false, 'defaulttabs' => ['redis' => 'console']]"); // The console tab is removed.
 
-        $this->assertSame('keys', $this->currentTab('redis'));
+        $this->assertSame('keys', (new RedisDashboard(new Template()))->currentTab());
     }
 
     public function testDefaultTabFromEnv(): void {
         $this->setEnv('PCA_DEFAULTTABS_MEMCACHED', 'commands_stats');
         $this->setConfig('[]');
 
-        $this->assertSame('commands_stats', $this->currentTab('memcached'));
+        $this->assertSame('commands_stats', (new MemcachedDashboard(new Template()))->currentTab());
     }
 
     public function testGetter(): void {

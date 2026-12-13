@@ -596,16 +596,17 @@ class Helpers {
     /**
      * Runs the handler of the first route whose query parameters are all set, so the order matters.
      *
-     * @param array<string, callable(): string> $routes Keyed by the parameter, or several joined with a comma.
+     * @param array<string, callable(): string> $routes  Keyed by the parameter, or several joined with a comma.
+     * @param ?callable(): string               $default When no route matches.
      */
-    public static function ajaxRoute(array $routes): string {
+    public static function route(array $routes, ?callable $default = null): string {
         foreach ($routes as $params => $handler) {
             if (array_diff(explode(',', $params), array_keys($_GET)) === []) {
                 return $handler();
             }
         }
 
-        return '';
+        return $default !== null ? $default() : '';
     }
 
     /**

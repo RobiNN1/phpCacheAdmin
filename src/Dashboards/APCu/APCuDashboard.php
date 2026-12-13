@@ -56,7 +56,7 @@ class APCuDashboard implements DashboardInterface {
 
     public function ajax(): string {
         // The namespaces go before the key view, ajax() also gets the view=namespaces of the page URL.
-        return Helpers::ajaxRoute([
+        return Helpers::route([
             'panels'          => function (): string {
                 try {
                     $this->loadRemote('apcu');
@@ -103,20 +103,6 @@ class APCuDashboard implements DashboardInterface {
         $this->template->addGlobal('ajax_panels', true);
         $this->template->addGlobal('side', Helpers::panels($this->getPanelsData()));
 
-        $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true, 'active' => $this->currentTab()]);
-
-        if ($this->isRemote()) {
-            return $tabs.$this->mainDashboard(); // pca-remote.php never returns the values, so there is no key view or form.
-        }
-
-        if (isset($_GET['view'], $_GET['key'])) {
-            return $tabs.$this->viewKey();
-        }
-
-        if (isset($_GET['form'])) {
-            return $tabs.$this->form();
-        }
-
-        return $tabs.$this->mainDashboard();
+        return $this->renderTabs().$this->mainDashboard();
     }
 }

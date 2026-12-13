@@ -148,7 +148,7 @@ class RedisDashboard implements DashboardInterface {
         try {
             $this->redis = $this->connect($this->servers[$this->current_server]);
 
-            return Helpers::ajaxRoute([
+            return Helpers::route([
                 'panels'          => fn (): string => Helpers::getPanelsJson($this->getPanelsData()),
                 'metrics'         => fn (): string => (new RedisMetrics($this->redis, $this->servers, $this->current_server))->collectAndRespond(),
                 'pubsub'          => $this->pubSubAjax(...),
@@ -183,17 +183,7 @@ class RedisDashboard implements DashboardInterface {
             $panels = Helpers::panels($this->getPanelsData());
             $this->template->addGlobal('side', $this->dbSelect().$panels);
 
-            $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true, 'active' => $this->currentTab()]);
-
-            if (isset($_GET['view'], $_GET['key'])) {
-                return $tabs.$this->viewKey();
-            }
-
-            if (isset($_GET['form'])) {
-                return $tabs.$this->form();
-            }
-
-            return $tabs.$this->mainDashboard();
+            return $this->renderTabs().$this->mainDashboard();
         } catch (DashboardException|Exception $e) {
             return $this->template->render('components/alert', ['message' => htmlspecialchars($e->getMessage()), 'alert_color' => 'error', 'inline' => true]);
         }

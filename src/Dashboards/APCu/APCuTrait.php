@@ -251,23 +251,18 @@ trait APCuTrait {
     }
 
     private function mainDashboard(): string {
-        $tab = $this->currentTab();
+        // pca-remote.php never returns the values, so there is no key view or form.
+        $routes = $this->isRemote() ? [] : [
+            'view,key' => $this->viewKey(...),
+            'form'     => $this->form(...),
+        ];
 
-        $tab_data = match ($tab) {
+        return Helpers::route($routes, fn (): string => $this->renderTab(match ($this->currentTab()) {
             'keys' => $this->keysTab(),
             'analysis' => $this->analysisTab(),
             'health' => ['data' => $this->healthTab(), 'tpl' => 'partials/health'],
             'moreinfo' => ['data' => $this->moreinfoTab(), 'tpl' => 'partials/info_table'],
             default => [],
-        };
-
-        $tpl = $tab_data['tpl'] ?? 'dashboards/apcu/'.$tab;
-        $data = $tab_data['data'] ?? $tab_data;
-
-        if (isset($data['tab_error'])) {
-            return htmlspecialchars((string) $data['tab_error']);
-        }
-
-        return $this->template->render($tpl, $data);
+        }));
     }
 }

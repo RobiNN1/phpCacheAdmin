@@ -363,25 +363,25 @@ final class HelpersTest extends TestCase {
         Request::unsetGet('ajax', 'view', 'key', 'namespaces');
     }
 
-    public function testAjaxRouteRunsTheFirstMatchingRoute(): void {
+    public function testRouteRunsTheFirstMatchingRoute(): void {
         Request::get([...$_GET, 'ajax' => '', 'view' => 'namespaces', 'namespaces' => 'user']);
 
-        $this->assertSame('namespaces', Helpers::ajaxRoute([
+        $this->assertSame('namespaces', Helpers::route([
             'panels'     => static fn (): string => 'panels',
             'namespaces' => static fn (): string => 'namespaces',
             'view'       => static fn (): string => 'view',
         ]));
     }
 
-    public function testAjaxRouteNeedsAllJoinedParams(): void {
+    public function testRouteNeedsAllJoinedParams(): void {
         Request::get([...$_GET, 'ajax' => '', 'view' => 'namespaces']);
 
-        $this->assertSame('', Helpers::ajaxRoute(['view,key' => static fn (): string => 'key']));
+        $this->assertSame('', Helpers::route(['view,key' => static fn (): string => 'key']));
     }
 
-    public function testAjaxRouteWithJoinedParams(): void {
+    public function testRouteWithJoinedParams(): void {
         Request::get([...$_GET, 'ajax' => '', 'view' => 'key', 'key' => 'user:1']);
 
-        $this->assertSame('key', Helpers::ajaxRoute(['view,key' => static fn (): string => 'key']));
+        $this->assertSame('key', Helpers::route(['view,key' => static fn (): string => 'key']));
     }
 }

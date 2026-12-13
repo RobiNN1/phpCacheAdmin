@@ -64,12 +64,17 @@ trait RealpathTrait {
     }
 
     private function mainDashboard(): string {
-        $tab = $this->currentTab();
+        return $this->renderTab(match ($this->currentTab()) {
+            'keys' => ['data' => $this->keysTab(), 'tpl' => 'dashboards/realpath'],
+            'health' => ['data' => ['checks' => $this->getHealthChecks()], 'tpl' => 'partials/health'],
+            default => [],
+        });
+    }
 
-        if ($tab === 'health') {
-            return $this->template->render('partials/health', ['checks' => $this->getHealthChecks()]);
-        }
-
+    /**
+     * @return array<string, mixed>
+     */
+    private function keysTab(): array {
         $keys = $this->getAllKeys();
         $filters = $this->keyFilters();
 
@@ -85,12 +90,12 @@ trait RealpathTrait {
             $rows[$position] = $this->keyRow($key_name, $this->all_keys[$key_name], $now);
         }
 
-        return $this->template->render('dashboards/realpath', [
+        return [
             'keys'        => $rows,
             'all_keys'    => count($this->all_keys),
             'paginator'   => $paginator->render(),
             'key_filters' => $filters->view(count($keys), ['type' => 'Kind'], null),
-        ]);
+        ];
     }
 
     private function panels(): string {

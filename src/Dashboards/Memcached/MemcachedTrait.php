@@ -299,9 +299,10 @@ trait MemcachedTrait {
      * @throws MemcachedException
      */
     private function mainDashboard(): string {
-        $tab = $this->currentTab();
-
-        $tab_data = match ($tab) {
+        return Helpers::route([
+            'view,key' => $this->viewKey(...),
+            'form'     => $this->form(...),
+        ], fn (): string => $this->renderTab(match ($this->currentTab()) {
             'keys' => $this->keysTab(),
             'analysis' => $this->analysisTab(),
             'commands_stats' => $this->commandsStatsTab(),
@@ -312,15 +313,6 @@ trait MemcachedTrait {
             'watcher' => $this->watcherTab(),
             'moreinfo' => $this->moreinfoTab(),
             default => [],
-        };
-
-        $tpl = $tab_data['tpl'] ?? 'dashboards/memcached/'.$tab;
-        $data = $tab_data['data'] ?? $tab_data;
-
-        if (isset($data['tab_error'])) {
-            return htmlspecialchars((string) $data['tab_error']);
-        }
-
-        return $this->template->render($tpl, $data);
+        }));
     }
 }

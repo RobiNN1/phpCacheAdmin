@@ -59,7 +59,7 @@ class RealpathDashboard implements DashboardInterface {
     }
 
     public function ajax(): string {
-        return Helpers::ajaxRoute([
+        return Helpers::route([
             'deleteall' => fn (): string => $this->localOnly(fn (): string => Csrf::protect(static function (): string {
                 clearstatcache(true);
 
@@ -81,8 +81,6 @@ class RealpathDashboard implements DashboardInterface {
 
         $this->template->addGlobal('side', $this->panels());
 
-        $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true, 'active' => $this->currentTab()]);
-
-        return $tabs.$this->mainDashboard();
+        return $this->renderTabs().$this->mainDashboard();
     }
 }

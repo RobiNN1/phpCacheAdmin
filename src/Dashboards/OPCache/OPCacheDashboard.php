@@ -54,7 +54,7 @@ class OPCacheDashboard implements DashboardInterface {
     }
 
     public function ajax(): string {
-        return Helpers::ajaxRoute([
+        return Helpers::route([
             'panels'    => function (): string {
                 try {
                     $this->loadRemote('opcache');
@@ -97,8 +97,6 @@ class OPCacheDashboard implements DashboardInterface {
         $this->template->addGlobal('ajax_panels', true);
         $this->template->addGlobal('side', Helpers::panels($this->getPanelsData()));
 
-        $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true, 'active' => $this->currentTab()]);
-
-        return $tabs.$this->mainDashboard();
+        return $this->renderTabs().$this->mainDashboard();
     }
 }

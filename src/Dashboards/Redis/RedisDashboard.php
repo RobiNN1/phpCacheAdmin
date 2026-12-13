@@ -14,6 +14,7 @@ use RobiNN\Pca\Config;
 use RobiNN\Pca\Csrf;
 use RobiNN\Pca\Dashboards\DashboardException;
 use RobiNN\Pca\Dashboards\DashboardInterface;
+use RobiNN\Pca\Dashboards\TabsTrait;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\KeyNamespaces;
@@ -22,6 +23,7 @@ use RobiNN\Pca\Template;
 
 class RedisDashboard implements DashboardInterface {
     use RedisTrait;
+    use TabsTrait;
 
     /**
      * @var array<int, array<string, int|string>>
@@ -235,7 +237,7 @@ class RedisDashboard implements DashboardInterface {
             $panels = Helpers::panels($this->getPanelsData());
             $this->template->addGlobal('side', $this->dbSelect().$panels);
 
-            $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true,]);
+            $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true, 'active' => $this->currentTab()]);
 
             if (isset($_GET['view'], $_GET['key'])) {
                 return $tabs.$this->viewKey();

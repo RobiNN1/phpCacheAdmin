@@ -156,6 +156,14 @@ return [
     'thousandssep' => ' ',
     'listview' => 'table', // table/tree/namespaces - default key list view, namespaces in Redis, Memcached and APCu
     'keymodal' => false, // Open the key view in a modal instead of a separate page - default false
+    'defaulttabs' => [
+        // The tab a dashboard opens on, by the dashboard key. Not set or not available: the first tab.
+        //'redis' => 'analysis', // keys, analysis, hotkeys, commands, slowlog, latency, metrics, clients, pubsub, profiler, console, moreinfo
+        //'memcached' => 'analysis', // keys, analysis, commands_stats, slabs, items, metrics, connections, watcher, console, moreinfo
+        //'opcache' => 'health', // scripts, health, treemap, preload, warmup, moreinfo
+        //'apcu' => 'analysis', // keys, analysis, health, moreinfo
+        //'realpath' => 'health', // keys, health
+    ],
     'sortthreshold' => 100_000, // Above this many keys a column sort only orders the page on screen, sorting them all would need too much memory. 0 disables the limit - default 100_000
     'panelrefresh' => 30, // In seconds, refresh interval for panels - default 30
     'metricsrefresh' => 60, // In seconds, refresh interval for metrics - default 60

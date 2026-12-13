@@ -299,8 +299,7 @@ trait MemcachedTrait {
      * @throws MemcachedException
      */
     private function mainDashboard(): string {
-        $tab = Http::get('tab', '');
-        $tab = array_key_exists($tab, $this->tabs) ? $tab : array_key_first($this->tabs);
+        $tab = $this->currentTab();
 
         $tab_data = match ($tab) {
             'keys' => $this->keysTab(),

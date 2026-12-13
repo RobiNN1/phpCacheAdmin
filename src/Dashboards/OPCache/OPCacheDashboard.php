@@ -12,12 +12,14 @@ use RobiNN\Pca\Csrf;
 use RobiNN\Pca\Dashboards\DashboardException;
 use RobiNN\Pca\Dashboards\DashboardInterface;
 use RobiNN\Pca\Dashboards\RemoteServersTrait;
+use RobiNN\Pca\Dashboards\TabsTrait;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
 
 class OPCacheDashboard implements DashboardInterface {
     use OPCacheTrait;
+    use TabsTrait;
     use RemoteServersTrait;
 
     public function __construct(private readonly Template $template) {
@@ -112,7 +114,7 @@ class OPCacheDashboard implements DashboardInterface {
         $this->template->addGlobal('ajax_panels', true);
         $this->template->addGlobal('side', Helpers::panels($this->getPanelsData()));
 
-        $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true,]);
+        $tabs = $this->template->render('components/tabs', ['links' => $this->tabs, 'main' => true, 'active' => $this->currentTab()]);
 
         return $tabs.$this->mainDashboard();
     }

@@ -38,12 +38,6 @@ trait APCuTrait {
         'moreinfo' => 'More info',
     ];
 
-    private function currentTab(): string {
-        $tab = Http::get('tab', '');
-
-        return array_key_exists($tab, $this->tabs) ? $tab : (string) array_key_first($this->tabs);
-    }
-
     /**
      * Request the keys only for the tabs that show them.
      *

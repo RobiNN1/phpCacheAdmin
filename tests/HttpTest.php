@@ -33,7 +33,13 @@ final class HttpTest extends TestCase {
         $this->assertSame('?dashboard=redis&server=6&view=key&key=test', Http::queryString(['server', 'view'], ['key' => 'test']));
     }
 
-    public function testQueryStringAdditionalWinsOverKeptParams(): void {
+    public function testQueryStringKeepsTheTab(): void {
+        $_SERVER['REQUEST_URI'] = '/?dashboard=redis&tab=keys&p=2';
+
+        $this->assertSame('?dashboard=redis&tab=keys&view=key&key=test', Http::queryString([], ['view' => 'key', 'key' => 'test']));
+    }
+
+        public function testQueryStringAdditionalWinsOverKeptParams(): void {
         $_SERVER['REQUEST_URI'] = '/?dashboard=redis&s=old&p=2';
 
         $this->assertSame('?dashboard=redis&s=new', Http::queryString([], ['s' => 'new']));

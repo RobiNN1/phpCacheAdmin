@@ -139,7 +139,7 @@ class Http {
             }
         }
 
-        $keep = ['dashboard', 'server', 'db', 's', 'sortdir', 'sortcol'];
+        $keep = ['dashboard', 'server', 'db', 'tab', 's', 'sortdir', 'sortcol'];
         $query = array_intersect_key($cached_query, array_fill_keys(array_merge($keep, $preserve), true));
         $query = array_replace($query, $additional);
 

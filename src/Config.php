@@ -17,7 +17,7 @@ class Config {
      *
      * @var array<int, string>
      */
-    private const GROUPED = ['redis', 'memcached', 'apcu', 'opcache', 'remoteservers'];
+    private const GROUPED = ['redis', 'memcached', 'apcu', 'opcache', 'remoteservers', 'defaulttabs'];
 
     /**
      * Options that are always strings, so a value like "123456", "1e5", "null" or "true" is not decoded as JSON.

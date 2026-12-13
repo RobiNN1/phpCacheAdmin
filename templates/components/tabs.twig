@@ -6,12 +6,13 @@
 {% else %}
     {% set item_class = 'cursor-pointer text-sm font-semibold inline-flex whitespace-nowrap py-3 px-4 border-b-2 border-transparent hover:text-gray-600 hover:border-gray-600 dark:hover:text-gray-300 dark:hover:border-gray-300 [&.active]:border-primary-500 [&.active]:text-primary-500' %}
 {% endif %}
+{% set active_tab = active ?? get('tab', links|keys|first) %}
 <ul class="flex overflow-x-auto mb-4{{ pills ? ' gap-3' : '' }}{{ class|space }}"{{ main ? ' data-tabs-overflow' : '' }}>
     {% for link, title in links %}
         {% if tabs %}
             {% set is_active = selected is defined ? (selected == link) : (links|keys|first == link) %}
         {% else %}
-            {% set is_active = get('tab', links|keys|first) == link %}
+            {% set is_active = active_tab == link %}
         {% endif %}
         <li class="shrink-0"{{ main ? ' data-tabs-item' : '' }}>
             {% if tabs %}
@@ -22,7 +23,6 @@
         </li>
     {% endfor %}
     {% if main %}
-        {% set active_tab = get('tab', links|keys|first) %}
         <li class="relative shrink-0" data-tabs-more hidden>
             <button type="button" class="group/more {{ item_class }} gap-1 items-center" aria-haspopup="true" aria-expanded="false" data-tabs-more-toggle>
                 More {{ svg('down', 10, 'transition-transform group-aria-expanded/more:rotate-180') }}

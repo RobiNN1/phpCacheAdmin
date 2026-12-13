@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace RobiNN\Pca\Dashboards\OPCache;
 
 use RobiNN\Pca\Helpers;
-use RobiNN\Pca\Http;
 
 trait OPCacheTrait {
     use OPCachePanels;
@@ -34,12 +33,6 @@ trait OPCacheTrait {
         'warmup'   => 'Warmup',
         'moreinfo' => 'More info',
     ];
-
-    private function currentTab(): string {
-        $tab = Http::get('tab', '');
-
-        return array_key_exists($tab, $this->tabs) ? $tab : (string) array_key_first($this->tabs);
-    }
 
     /**
      * Request the scripts only for the tabs that show them.

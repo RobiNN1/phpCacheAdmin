@@ -60,6 +60,7 @@ class Settings {
         'apcu'             => [
             'separator' => ['type' => 'text', 'label' => 'Tree view separator', 'default' => ':', 'max' => 10, 'raw' => true],
         ],
+        'defaulttabs'      => [], // Filled from the tabs of the enabled dashboards, see fields().
     ];
 
     /**
@@ -123,6 +124,7 @@ class Settings {
         'memcached'     => ['title' => 'Memcached', 'dashboards' => [MemcachedDashboard::class], 'options' => 'memcachedoptions', 'list' => 'memcached'],
         'apcu'          => ['title' => 'APCu', 'dashboards' => [APCuDashboard::class], 'options' => 'apcu', 'list' => null],
         'remoteservers' => ['title' => 'Remote servers', 'dashboards' => [OPCacheDashboard::class, APCuDashboard::class, RealpathDashboard::class], 'options' => null, 'list' => 'remoteservers'],
+        'defaulttabs'   => ['title' => 'Default tabs', 'dashboards' => [RedisDashboard::class, MemcachedDashboard::class, OPCacheDashboard::class, APCuDashboard::class, RealpathDashboard::class], 'options' => 'defaulttabs', 'list' => null],
     ];
 
     /**
@@ -222,14 +224,16 @@ class Settings {
     /**
      * Data for the modal. Secrets are never sent to the browser, only whether they are set.
      *
+     * @param array<string, DashboardInterface> $dashboards The enabled dashboards by key, for their tabs.
+     *
      * @return array<string, mixed>
      */
-    public static function view(): array {
+    public static function view(array $dashboards = []): array {
         $tabs = self::enabledTabs();
         $options = [];
 
         foreach (array_filter(array_column($tabs, 'options')) as $group) {
-            foreach (self::OPTIONS[$group] as $key => $field) {
+            foreach (self::fields($group, $dashboards) as $key => $field) {
                 $value = $group === 'general' ? Config::get($key, $field['default']) : Config::get($group.'.'.$key, $field['default']);
 
                 $options[$group][$key] = $field + [
@@ -273,7 +277,7 @@ class Settings {
     }
 
     /**
-     * @param array<string, DashboardInterface> $dashboards The enabled dashboards by key, used to test a connection.
+     * @param array<string, DashboardInterface> $dashboards The enabled dashboards by key, used to test a connection and for their tabs.
      */
     public static function handle(array $dashboards = []): string {
         if (!headers_sent()) {
@@ -306,7 +310,7 @@ class Settings {
 
         $file = self::file(Config::base());
         $errors = [];
-        $saved = self::build($input, self::read($file), $errors);
+        $saved = self::build($input, self::read($file), $errors, $dashboards);
 
         if ($errors !== []) {
             return Helpers::ajaxJson(['errors' => $errors]);
@@ -322,18 +326,19 @@ class Settings {
     /**
      * Validated input as the content of the settings file. Only values that differ from config.php are kept.
      *
-     * @param array<string, mixed> $input
-     * @param array<string, mixed> $current The settings file as it is now.
-     * @param array<int, string>   $errors
+     * @param array<string, mixed>              $input
+     * @param array<string, mixed>              $current    The settings file as it is now.
+     * @param array<int, string>                $errors
+     * @param array<string, DashboardInterface> $dashboards The enabled dashboards by key, for their tabs.
      *
      * @return array<string, mixed>
      */
-    public static function build(array $input, array $current, array &$errors): array {
+    public static function build(array $input, array $current, array &$errors, array $dashboards = []): array {
         $saved = $current;
         $tabs = self::enabledTabs();
 
         foreach (array_filter(array_column($tabs, 'options')) as $group) {
-            ['set' => $set, 'drop' => $drop] = self::buildOptions($group, is_array($input[$group] ?? null) ? $input[$group] : [], $errors);
+            ['set' => $set, 'drop' => $drop] = self::buildOptions($group, is_array($input[$group] ?? null) ? $input[$group] : [], $errors, $dashboards);
 
             if ($group === 'general') {
                 $saved = array_diff_key(array_replace($saved, $set), $drop);
@@ -371,19 +376,20 @@ class Settings {
     /**
      * Options of one group that differ from config.php (set) and the ones that match it (drop).
      *
-     * @param array<string, mixed> $values
-     * @param array<int, string>   $errors
+     * @param array<string, mixed>              $values
+     * @param array<int, string>                $errors
+     * @param array<string, DashboardInterface> $dashboards
      *
      * @return array{set: array<string, mixed>, drop: array<string, true>}
      */
-    private static function buildOptions(string $group, array $values, array &$errors): array {
+    private static function buildOptions(string $group, array $values, array &$errors, array $dashboards): array {
         $base = Config::base();
         $base_values = $group === 'general' ? $base : (array) ($base[$group] ?? []);
         $set = [];
         $drop = [];
         $ignored = [];
 
-        foreach (self::OPTIONS[$group] as $key => $field) {
+        foreach (self::fields($group, $dashboards) as $key => $field) {
             if (!array_key_exists($key, $values) || self::envVar($group, $key) !== null) {
                 continue;
             }
@@ -754,6 +760,29 @@ class Settings {
         }
 
         return null;
+    }
+
+    /**
+     * Fields of an option group, the default tabs come from the dashboards.
+     *
+     * @param array<string, DashboardInterface> $dashboards
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function fields(string $group, array $dashboards): array {
+        if ($group !== 'defaulttabs') {
+            return self::OPTIONS[$group];
+        }
+
+        $fields = [];
+
+        foreach ($dashboards as $key => $dashboard) {
+            if (method_exists($dashboard, 'getTabs')) {
+                $fields[$key] = ['type' => 'select', 'label' => $dashboard->dashboardInfo()['title'], 'default' => '', 'options' => ['' => 'First tab'] + $dashboard->getTabs()];
+            }
+        }
+
+        return $fields;
     }
 
     /**

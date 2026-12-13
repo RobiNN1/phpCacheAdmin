@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Random\RandomException;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\Dashboards\APCu\APCuDashboard;
+use RobiNN\Pca\Dashboards\DashboardInterface;
 use RobiNN\Pca\Dashboards\Memcached\MemcachedDashboard;
 use RobiNN\Pca\Dashboards\Redis\RedisDashboard;
 use RobiNN\Pca\Settings;
@@ -152,16 +153,26 @@ final class SettingsTest extends TestCase {
     }
 
     /**
-     * @param array<string, mixed> $input
+     * @param array<string, mixed>              $input
+     * @param array<string, DashboardInterface> $dashboards
      *
      * @return array<string, mixed>
      *
      * @throws JsonException
      */
-    private function handle(array $input): array {
+    private function handle(array $input, array $dashboards = []): array {
         Request::setPost('settings', json_encode($input, JSON_THROW_ON_ERROR));
 
-        return (array) json_decode(Settings::handle(), true, 512, JSON_THROW_ON_ERROR);
+        return (array) json_decode(Settings::handle($dashboards), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @return array<string, DashboardInterface>
+     */
+    private function dashboards(): array {
+        $template = new Template();
+
+        return ['redis' => new RedisDashboard($template), 'memcached' => new MemcachedDashboard($template)];
     }
 
     public function testSavedSettingsAreIgnoredWhenDisabled(): void {
@@ -354,13 +365,50 @@ final class SettingsTest extends TestCase {
     }
 
     public function testTabsFollowTheEnabledDashboards(): void {
-        $this->assertSame(['general', 'redis', 'memcached'], array_keys(Settings::view()['tabs']));
+        $this->assertSame(['general', 'redis', 'memcached', 'defaulttabs'], array_keys(Settings::view()['tabs']));
         $this->assertArrayNotHasKey('apcu', Settings::view()['options']);
 
         $this->config(true, false, [APCuDashboard::class]);
 
-        $this->assertSame(['general', 'redis', 'memcached', 'apcu', 'remoteservers'], array_keys(Settings::view()['tabs']));
+        $this->assertSame(['general', 'redis', 'memcached', 'apcu', 'remoteservers', 'defaulttabs'], array_keys(Settings::view()['tabs']));
         $this->assertSame(':', Settings::view()['options']['apcu']['separator']['value']);
+    }
+
+    /**
+     */
+    public function testDefaultTabsComeFromTheDashboards(): void {
+        $fields = Settings::view($this->dashboards())['options']['defaulttabs'];
+
+        $this->assertSame(['redis', 'memcached'], array_keys($fields));
+        $this->assertSame('Analysis', $fields['redis']['options']['analysis']);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testDefaultTabsAreSaved(): void {
+        $input = $this->unchangedInput();
+        $input['defaulttabs']['redis'] = 'analysis';
+
+        $result = $this->handle($input, $this->dashboards());
+        $this->assertSame('Settings saved.', $result['message'] ?? null, implode(' ', $result['errors'] ?? []));
+
+        $this->assertSame(['defaulttabs' => ['redis' => 'analysis']], Settings::read($this->settings_file));
+
+        Config::reset();
+        Config::setConfigPath($this->config_file);
+
+        $this->assertSame('analysis', Config::get('defaulttabs.redis'));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testUnknownDefaultTabIsRejected(): void {
+        $input = $this->unchangedInput();
+        $input['defaulttabs']['redis'] = 'nope';
+
+        $this->assertNotEmpty($this->handle($input, $this->dashboards())['errors'] ?? []);
     }
 
     /**

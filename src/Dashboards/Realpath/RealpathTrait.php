@@ -10,7 +10,6 @@ namespace RobiNN\Pca\Dashboards\Realpath;
 
 use RobiNN\Pca\Format;
 use RobiNN\Pca\Helpers;
-use RobiNN\Pca\Http;
 use RobiNN\Pca\KeyFilters;
 use RobiNN\Pca\Paginator;
 
@@ -65,8 +64,7 @@ trait RealpathTrait {
     }
 
     private function mainDashboard(): string {
-        $tab = Http::get('tab', '');
-        $tab = array_key_exists($tab, $this->tabs) ? $tab : array_key_first($this->tabs);
+        $tab = $this->currentTab();
 
         if ($tab === 'health') {
             return $this->template->render('partials/health', ['checks' => $this->getHealthChecks()]);

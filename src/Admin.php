@@ -116,7 +116,7 @@ class Admin {
             'logout_user'  => Auth::user(),
             'auth_warning' => Auth::showWarning(),
             'auth_setup'   => AuthSetup::isAllowed(),
-            'settings'     => Settings::isEnabled() ? Settings::view() : null,
+            'settings'     => Settings::isEnabled() ? Settings::view($this->dashboards) : null,
             'version'      => self::VERSION,
             'repo'         => 'https://github.com/RobiNN1/phpCacheAdmin',
             'dashboard'    => $dashboard->dashboard(),

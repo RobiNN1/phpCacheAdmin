@@ -14,6 +14,7 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RobiNN\Pca\Config;
+use RobiNN\Pca\Dashboards\TabsTrait;
 
 final class ConfigTest extends TestCase {
     /**
@@ -38,6 +39,7 @@ final class ConfigTest extends TestCase {
         }
 
         Config::reset();
+        Request::unsetGet('tab');
     }
 
     private function setEnv(string $name, string $value): void {
@@ -53,6 +55,65 @@ final class ConfigTest extends TestCase {
         file_put_contents($this->config_file, '<?php return '.$php_array.';');
         Config::reset();
         Config::setConfigPath($this->config_file);
+    }
+
+    private function currentTab(string $dashboard): string {
+        $tabs = new class($dashboard) {
+            use TabsTrait;
+
+            /**
+             * @var array<string, string>
+             */
+            private array $tabs = ['keys' => 'Keys', 'analysis' => 'Analysis', 'commands_stats' => 'Commands Stats'];
+
+            public function __construct(private readonly string $key) {
+            }
+
+            /**
+             * @return array<string, string>
+             */
+            public function dashboardInfo(): array {
+                return ['key' => $this->key];
+            }
+
+            public function tab(): string {
+                return $this->currentTab();
+            }
+        };
+
+        return $tabs->tab();
+    }
+
+    public function testDefaultTabIsTheFirstOneWhenNotSet(): void {
+        $this->setConfig('[]');
+
+        $this->assertSame('keys', $this->currentTab('redis'));
+    }
+
+    public function testDefaultTabFromConfig(): void {
+        $this->setConfig("['defaulttabs' => ['redis' => 'analysis']]");
+
+        $this->assertSame('analysis', $this->currentTab('redis'));
+    }
+
+    public function testTabInUrlWinsOverDefaultTab(): void {
+        $this->setConfig("['defaulttabs' => ['redis' => 'analysis']]");
+        Request::setGet('tab', 'keys');
+
+        $this->assertSame('keys', $this->currentTab('redis'));
+    }
+
+    public function testUnavailableDefaultTabFallsBackToTheFirstOne(): void {
+        $this->setConfig("['defaulttabs' => ['redis' => 'console']]"); // E.g. removed when the consoles are disabled.
+
+        $this->assertSame('keys', $this->currentTab('redis'));
+    }
+
+    public function testDefaultTabFromEnv(): void {
+        $this->setEnv('PCA_DEFAULTTABS_MEMCACHED', 'commands_stats');
+        $this->setConfig('[]');
+
+        $this->assertSame('commands_stats', $this->currentTab('memcached'));
     }
 
     public function testGetter(): void {

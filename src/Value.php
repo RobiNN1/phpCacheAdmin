@@ -223,6 +223,27 @@ class Value {
     }
 
     /**
+     * Identifies the value the edit form was opened with, a different one on save means someone else changed it.
+     */
+    public static function checksum(mixed $value): string {
+        return hash('xxh128', is_string($value) ? $value : serialize($value));
+    }
+
+    /**
+     * The edit form refuses to save over a value changed since it was opened.
+     */
+    public static function changedMessage(): string {
+        return 'The key was changed or deleted since you opened it. Your version is still in the form: save again to overwrite it, or reload the form to start from the current value.';
+    }
+
+    /**
+     * New and renamed keys never overwrite another key.
+     */
+    public static function existsMessage(string $key): string {
+        return sprintf('A key named "%s" already exists, it was not overwritten. Choose another name.', $key);
+    }
+
+    /**
      * Decode/Encode value.
      *
      * Used in forms.

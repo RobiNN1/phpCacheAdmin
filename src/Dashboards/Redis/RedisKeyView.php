@@ -264,17 +264,25 @@ trait RedisKeyView {
     }
 
     /**
+     * False when the key was not saved, the form then keeps what was typed.
+     *
      * @throws Exception
      */
-    public function saveKey(): void {
+    public function saveKey(): bool {
         $key = Http::post('key', '');
         $value = Value::converter(Http::post('value', ''), Http::post('encoder', ''), 'save');
         $old_value = Http::post('old_value', '');
         $type = Http::post('rtype', '');
         $old_key = Http::post('old_key', '');
+        $checksum = Http::post('checksum', '');
 
-        if ($old_key !== '' && $old_key !== $key) { // @phpstan-ignore-line
-            $this->redis->rename($old_key, $key);
+        if ($checksum !== '' && $checksum !== $this->valueChecksum($old_key)) {
+            return Helpers::formError(Value::changedMessage());
+        }
+
+        // New and renamed keys, RENAMENX also refuses a key created in the meantime.
+        if ($key !== $old_key && ($this->keyExists($key) || ($old_key !== '' && !in_array($this->redis->renameNx($old_key, $key), [true, 1], true)))) {
+            return Helpers::formError(Value::existsMessage($key));
         }
 
         $this->store($type, $key, $value, $old_value, [
@@ -288,6 +296,30 @@ trait RedisKeyView {
         ]);
 
         Http::redirect([], ['view' => 'key', 'key' => $key]);
+
+        return true;
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function keyExists(string $key): bool {
+        $exists = $this->redis->exists($key);
+
+        return is_int($exists) ? $exists > 0 : $exists === true;
+    }
+
+    /**
+     * Of the value the edit form shows (the element of a collection), '' when the key is gone.
+     *
+     * @throws Exception
+     */
+    private function valueChecksum(string $key): string {
+        if ($key === '' || !$this->keyExists($key)) {
+            return '';
+        }
+
+        return Value::checksum($this->getKeyValue($this->redis->getKeyType($key), $key)[0]);
     }
 
     /**
@@ -296,7 +328,7 @@ trait RedisKeyView {
      * @throws Exception
      */
     private function form(): string {
-        $key = (string) Http::get('key', Http::post('key', ''), true);
+        $old_key = (string) Http::get('key', '', true);
         $type = Http::post('rtype', 'string');
         $index = $_POST['index'] ?? '';
         $score = (float) Http::post('score', '0');
@@ -305,32 +337,49 @@ trait RedisKeyView {
         $encoder = Http::get('encoder', 'none');
         $value = Http::post('value', '');
         $stream_id = Http::post('stream_id', '*');
+        $checksum = '';
+        $current = null;
+
+        // A refused save shows the form again with what was typed.
+        $refused = false;
 
         if (isset($_POST['submit'])) {
             if (Csrf::validateToken(Http::post('csrf_token', ''))) {
-                $this->saveKey();
+                $refused = !$this->saveKey();
             } else {
                 Helpers::alert('Invalid CSRF token.', 'error');
+                $refused = true;
             }
         }
+
+        $key = $refused || $old_key === '' ? Http::post('key', '') : $old_key;
 
         // edit|subkeys
-        if (isset($_GET['key']) && $this->redis->exists($key)) {
+        if ($old_key !== '' && $this->keyExists($old_key)) {
             try {
-                $type = $this->redis->getKeyType($key);
+                $current_type = $this->redis->getKeyType($old_key);
             } catch (DashboardException $e) {
                 Helpers::alert($e->getMessage(), 'error');
-                $type = 'unknown';
+                $current_type = 'unknown';
             }
 
-            $expire = $this->redis->ttl($key);
+            if (!$refused) {
+                $type = $current_type;
+                $expire = $this->redis->ttl($old_key);
+            }
+
+            if ($_GET['form'] === 'edit') {
+                $current = $this->getKeyValue($current_type, $old_key);
+                $checksum = Value::checksum($current[0]);
+
+                if (!$refused) {
+                    [$value, $index, $score, $hash_key, $stream_id] = $current;
+                }
+            }
         }
 
-        if (isset($_GET['key']) && $_GET['form'] === 'edit' && $this->redis->exists($key)) {
-            [$value, $index, $score, $hash_key, $stream_id] = $this->getKeyValue($type, $key);
-        }
-
-        $value = Value::converter($value, $encoder, 'view');
+        $old_value = $current !== null ? Value::converter((string) $current[0], $encoder, 'view') : $value;
+        $value = $refused ? $value : Value::converter($value, $encoder, 'view'); // What was typed is decoded already.
 
         if (!Value::isEditable($value)) {
             return $this->template->render('components/alert', ['message' => Value::binaryMessage(), 'alert_color' => 'error', 'inline' => true]);
@@ -340,7 +389,10 @@ trait RedisKeyView {
 
         return $this->template->render('dashboards/redis/form', [
             'key'                => $key,
+            'old_key'            => $old_key,
             'value'              => $value,
+            'old_value'          => $old_value,
+            'checksum'           => $checksum,
             'types'              => $this->getAllTypes(),
             'type'               => $type,
             'index'              => $index,

@@ -1,7 +1,8 @@
 <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <input type="hidden" name="old_key" value="{{ key }}">
-    <input type="hidden" name="old_value" value="{{ value }}">
+    <input type="hidden" name="old_key" value="{{ old_key }}">
+    <input type="hidden" name="old_value" value="{{ old_value }}">
+    <input type="hidden" name="checksum" value="{{ checksum }}">
 
     {{ include('components/select.twig', {
         id: 'rtype',

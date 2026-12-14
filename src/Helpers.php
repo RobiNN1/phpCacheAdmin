@@ -65,6 +65,16 @@ class Helpers {
     }
 
     /**
+     * A save the form refuses: the error is shown and the form stays, with what was typed.
+     */
+    public static function formError(string $message): bool {
+        Http::stopRedirect();
+        self::alert($message, 'error');
+
+        return false;
+    }
+
+    /**
      * @param array<int|string, mixed> $array
      *
      * @return array<int|string, mixed>

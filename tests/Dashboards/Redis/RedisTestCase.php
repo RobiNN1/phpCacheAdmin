@@ -26,6 +26,7 @@ use RobiNN\Pca\Dashboards\Redis\RedisMetrics;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
+use RobiNN\Pca\Value;
 use Tests\Request;
 use Tests\TestCase;
 use Throwable;
@@ -253,11 +254,13 @@ abstract class RedisTestCase extends TestCase {
      *
      * @throws Exception
      */
-    private function saveData(array $post): void {
-        Request::post(array_merge(['encoder' => 'none', 'expire' => -1, 'old_value' => ''], $post));
+    private function saveData(array $post): bool {
+        // As the edit and add-subkey forms post it, a new key is saved with an empty old_key.
+        Request::post(array_merge(['encoder' => 'none', 'expire' => -1, 'old_value' => '', 'old_key' => $post['key'] ?? ''], $post));
 
         Http::stopRedirect();
-        $this->dashboard->saveKey();
+
+        return $this->dashboard->saveKey();
     }
 
     /**
@@ -375,6 +378,74 @@ abstract class RedisTestCase extends TestCase {
         // A small COUNT hint with a higher limit keeps scanning past the first batch.
         $this->assertCount(30, $this->redis->scanKeys('pu-scan:*', 10, 30));
         $this->assertCount(50, $this->redis->scanKeys('pu-scan:*', 10, PHP_INT_MAX));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testNewKeyDoesNotOverwriteAnExistingKey(): void {
+        $this->redis->set('pu-new-exists', 'original');
+
+        $this->assertFalse($this->saveData(['rtype' => 'string', 'key' => 'pu-new-exists', 'old_key' => '', 'value' => 'new']));
+        $this->assertSame('original', $this->redis->get('pu-new-exists'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testRenameDoesNotOverwriteAnExistingKey(): void {
+        $this->redis->set('{pu-rename}:a', 'a');
+        $this->redis->set('{pu-rename}:b', 'b');
+
+        $this->assertFalse($this->saveData(['rtype' => 'string', 'key' => '{pu-rename}:b', 'old_key' => '{pu-rename}:a', 'value' => 'a']));
+        $this->assertSame('a', $this->redis->get('{pu-rename}:a'));
+        $this->assertSame('b', $this->redis->get('{pu-rename}:b'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testRenameToAFreeName(): void {
+        $this->redis->set('{pu-rename}:old', 'value');
+
+        $this->assertTrue($this->saveData(['rtype' => 'string', 'key' => '{pu-rename}:new', 'old_key' => '{pu-rename}:old', 'value' => 'value']));
+        $this->assertSame('value', $this->redis->get('{pu-rename}:new'));
+        $this->assertSame(0, $this->redis->exists('{pu-rename}:old'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditIsRefusedWhenTheValueChanged(): void {
+        $this->redis->set('pu-edit-changed', 'opened');
+        $checksum = Value::checksum('opened');
+        $this->redis->set('pu-edit-changed', 'changed by someone else');
+
+        $this->assertFalse($this->saveData(['rtype' => 'string', 'key' => 'pu-edit-changed', 'value' => 'mine', 'checksum' => $checksum]));
+        $this->assertSame('changed by someone else', $this->redis->get('pu-edit-changed'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditOfAListElementIsRefusedWhenTheListShifted(): void {
+        $this->redis->rPush('pu-edit-list', 'a', 'b', 'c');
+        Request::setGet('index', 1); // The form was opened for 'b'.
+        $checksum = Value::checksum('b');
+        $this->redis->lPush('pu-edit-list', 'z');
+
+        $this->assertFalse($this->saveData(['rtype' => 'list', 'key' => 'pu-edit-list', 'index' => '1', 'value' => 'B', 'checksum' => $checksum]));
+        $this->assertSame(['z', 'a', 'b', 'c'], $this->redis->lRange('pu-edit-list', 0, -1));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditOfAnUnchangedValueSaves(): void {
+        $this->redis->set('pu-edit-same', 'opened');
+
+        $this->assertTrue($this->saveData(['rtype' => 'string', 'key' => 'pu-edit-same', 'value' => 'mine', 'checksum' => Value::checksum('opened')]));
+        $this->assertSame('mine', $this->redis->get('pu-edit-same'));
     }
 
     /**

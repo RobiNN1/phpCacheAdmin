@@ -22,6 +22,7 @@ use RobiNN\Pca\Dashboards\Memcached\PHPMem;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
+use RobiNN\Pca\Value;
 use Tests\Request;
 use Tests\TestCase;
 
@@ -1187,6 +1188,72 @@ final class MemcachedTest extends TestCase {
         $this->assertFalse($this->memcached->exists('pu-many:0'));
         $this->assertFalse($this->memcached->exists('pu-many:1199'));
         $this->assertTrue($this->memcached->isConnected());
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     *
+     * @throws MemcachedException
+     */
+    private function saveForm(array $post): bool {
+        Request::post(array_merge(['encoder' => 'none', 'expire' => '0'], $post));
+        Http::stopRedirect();
+
+        return $this->dashboard->saveKey();
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testNewKeyDoesNotOverwriteAnExistingKey(): void {
+        $this->memcached->set('pu-new-exists', 'original');
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-new-exists', 'old_key' => '', 'value' => 'new']));
+        $this->assertSame('original', $this->memcached->get('pu-new-exists'));
+
+        $this->memcached->delete('pu-new-exists');
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testRenameDoesNotOverwriteAnExistingKey(): void {
+        $this->memcached->set('pu-rename-a', 'a');
+        $this->memcached->set('pu-rename-b', 'b');
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-rename-b', 'old_key' => 'pu-rename-a', 'value' => 'a']));
+        $this->assertSame('a', $this->memcached->get('pu-rename-a'));
+        $this->assertSame('b', $this->memcached->get('pu-rename-b'));
+
+        $this->memcached->delete('pu-rename-a');
+        $this->memcached->delete('pu-rename-b');
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testRenameToAFreeName(): void {
+        $this->memcached->set('pu-rename-old', 'value');
+
+        $this->assertTrue($this->saveForm(['key' => 'pu-rename-new', 'old_key' => 'pu-rename-old', 'value' => 'value']));
+        $this->assertSame('value', $this->memcached->get('pu-rename-new'));
+        $this->assertFalse($this->memcached->exists('pu-rename-old'));
+
+        $this->memcached->delete('pu-rename-new');
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testEditIsRefusedWhenTheValueChanged(): void {
+        $this->memcached->set('pu-edit-changed', 'opened');
+        $checksum = Value::checksum('opened');
+        $this->memcached->set('pu-edit-changed', 'changed by someone else');
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-edit-changed', 'old_key' => 'pu-edit-changed', 'value' => 'mine', 'checksum' => $checksum]));
+        $this->assertSame('changed by someone else', $this->memcached->get('pu-edit-changed'));
+
+        $this->memcached->delete('pu-edit-changed');
     }
 
     /**

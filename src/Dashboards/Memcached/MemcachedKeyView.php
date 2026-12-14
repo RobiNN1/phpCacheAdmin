@@ -139,22 +139,47 @@ trait MemcachedKeyView {
     }
 
     /**
+     * False when the key was not saved, the form then keeps what was typed.
+     *
      * @throws MemcachedException
      */
-    public function saveKey(): void {
+    public function saveKey(): bool {
         $key = Http::post('key', '');
         $expire = Http::post('expire', 0);
         $old_key = Http::post('old_key', '');
+        $checksum = Http::post('checksum', '');
         $flags = $this->usesExtension() ? 0 : max(0, min(Http::post('flags', 0), 4_294_967_295));
         $value = Value::converter(Http::post('value', ''), Http::post('encoder', ''), 'save');
 
-        if ($old_key !== '' && $old_key !== $key) { // @phpstan-ignore-line
-            $this->memcached->delete($old_key);
+        if ($checksum !== '' && $checksum !== $this->valueChecksum($old_key)) {
+            return Helpers::formError(Value::changedMessage());
+        }
+
+        // New and renamed keys.
+        if ($key !== $old_key && $this->memcached->exists($key)) {
+            return Helpers::formError(Value::existsMessage($key));
         }
 
         $this->memcached->set($key, $value, $expire, $flags);
 
+        if ($old_key !== '' && $old_key !== $key) {
+            $this->memcached->delete($old_key);
+        }
+
         Http::redirect([], ['view' => 'key', 'key' => $key]);
+
+        return true;
+    }
+
+    /**
+     * Of the stored value, as the edit form read it, '' when the key is gone.
+     *
+     * @throws MemcachedException
+     */
+    private function valueChecksum(string $key): string {
+        $item = $key !== '' ? $this->memcached->getItem($key) : null;
+
+        return $item !== null ? Value::checksum($item['value']) : '';
     }
 
     /**
@@ -163,16 +188,36 @@ trait MemcachedKeyView {
      * @throws MemcachedException
      */
     private function form(): string {
-        $key = Http::get('key', '', true);
-        $expire = Http::get('ttl', 0);
-        $expire = $expire === -1 ? 0 : $expire;
+        $old_key = Http::get('key', '', true);
 
-        $flags = 0;
+        // A refused save shows the form again with what was typed.
+        $refused = false;
+
+        if (isset($_POST['submit'])) {
+            if (Csrf::validateToken(Http::post('csrf_token', ''))) {
+                $refused = !$this->saveKey();
+            } else {
+                Helpers::alert('Invalid CSRF token.', 'error');
+                $refused = true;
+            }
+        }
+
+        $key = $refused || $old_key === '' ? Http::post('key', '') : $old_key;
+        $expire = $refused ? Http::post('expire', 0) : Http::get('ttl', 0);
+        $expire = $expire === -1 ? 0 : $expire;
+        $flags = $refused ? Http::post('flags', 0) : 0;
+        $checksum = '';
 
         $encoder = Http::get('encoder', 'none');
         $value = Http::post('value', '');
 
-        if (isset($_GET['key']) && ($item = $this->memcached->getItem($key)) !== null) {
+        $item = $old_key !== '' ? $this->memcached->getItem($old_key) : null;
+
+        if ($item !== null) {
+            $checksum = Value::checksum($item['value']);
+        }
+
+        if (!$refused && $item !== null) {
             $value = $item['value'];
             $flags = $this->usesExtension() ? 0 : $item['flags'];
 
@@ -188,15 +233,7 @@ trait MemcachedKeyView {
             }
         }
 
-        if (isset($_POST['submit'])) {
-            if (Csrf::validateToken(Http::post('csrf_token', ''))) {
-                $this->saveKey();
-            } else {
-                Helpers::alert('Invalid CSRF token.', 'error');
-            }
-        }
-
-        $value = Value::converter($value, $encoder, 'view');
+        $value = $refused ? $value : Value::converter($value, $encoder, 'view'); // What was typed is decoded already.
 
         if (!Value::isEditable($value)) {
             return $this->template->render('components/alert', ['message' => Value::binaryMessage(), 'alert_color' => 'error', 'inline' => true]);
@@ -205,6 +242,8 @@ trait MemcachedKeyView {
         return $this->template->render('partials/form', [
             'exp_attr' => 'min="0"',
             'key'      => $key,
+            'old_key'  => $old_key,
+            'checksum' => $checksum,
             'value'    => $value,
             'expire'   => $expire,
             'encoders' => Config::getEncoders(),

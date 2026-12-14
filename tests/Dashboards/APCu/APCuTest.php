@@ -16,6 +16,7 @@ use RobiNN\Pca\Dashboards\APCu\APCuDashboard;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Template;
+use RobiNN\Pca\Value;
 use Tests\Request;
 use Tests\TestCase;
 
@@ -89,6 +90,69 @@ final class APCuTest extends TestCase {
         $this->dashboard->saveKey();
 
         $this->assertSame('test-value', Helpers::mixedToString(apcu_fetch($key)));
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     */
+    private function saveForm(array $post): bool {
+        Request::post(array_merge(['encoder' => 'none', 'expire' => '0'], $post));
+        Http::stopRedirect();
+
+        return $this->dashboard->saveKey();
+    }
+
+    public function testNewKeyDoesNotOverwriteAnExistingKey(): void {
+        apcu_store('pu-new-exists', 'original');
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-new-exists', 'old_key' => '', 'value' => 'new']));
+        $this->assertSame('original', apcu_fetch('pu-new-exists'));
+    }
+
+    public function testRenameDoesNotOverwriteAnExistingKey(): void {
+        apcu_store('pu-rename-a', 'a');
+        apcu_store('pu-rename-b', 'b');
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-rename-b', 'old_key' => 'pu-rename-a', 'value' => 'a']));
+        $this->assertSame('a', apcu_fetch('pu-rename-a'));
+        $this->assertSame('b', apcu_fetch('pu-rename-b'));
+    }
+
+    public function testRenameToAFreeName(): void {
+        apcu_store('pu-rename-old', 'value');
+
+        $this->assertTrue($this->saveForm(['key' => 'pu-rename-new', 'old_key' => 'pu-rename-old', 'value' => 'value']));
+        $this->assertSame('value', apcu_fetch('pu-rename-new'));
+        $this->assertFalse(apcu_exists('pu-rename-old'));
+    }
+
+    public function testEditIsRefusedWhenTheValueChanged(): void {
+        apcu_store('pu-edit-changed', 'opened');
+        $checksum = Value::checksum('opened');
+        apcu_store('pu-edit-changed', 'changed by someone else');
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-edit-changed', 'old_key' => 'pu-edit-changed', 'value' => 'mine', 'checksum' => $checksum]));
+        $this->assertSame('changed by someone else', apcu_fetch('pu-edit-changed'));
+    }
+
+    /**
+     * @throws ReflectionException
+     */
+    public function testRefusedSaveKeepsWhatWasTypedInTheForm(): void {
+        apcu_store('pu-form-exists', 'original');
+        $_SESSION['csrf_token'] = 'pu-test-csrf';
+        Request::get(['form' => 'new']);
+        Request::post(['submit' => '', 'csrf_token' => 'pu-test-csrf', 'key' => 'pu-form-exists', 'old_key' => '', 'value' => 'my draft', 'encoder' => 'none', 'expire' => '0']);
+        Http::stopRedirect();
+
+        try {
+            $form = (string) $this->callPrivate($this->dashboard, 'form');
+        } finally {
+            unset($_SESSION['csrf_token']);
+        }
+
+        $this->assertStringContainsString('my draft', $form);
+        $this->assertSame('original', apcu_fetch('pu-form-exists'));
     }
 
     public function testGetAllKeysTableView(): void {

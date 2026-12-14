@@ -20,6 +20,8 @@ use RobiNN\Pca\Paginator;
 use RobiNN\Pca\Value;
 
 trait RedisKeyView {
+    private int $string_preview_bytes = 1_048_576;
+
     /**
      * @throws Exception
      */
@@ -48,8 +50,11 @@ trait RedisKeyView {
 
         $subsearch = (string) Http::get('subsearch', '');
 
-        $value = $this->getAllKeyValues($type, $key);
-        $view_data = is_array($value) ? $this->arrayViewData($key, $type, $value, $mode, $subsearch) : $this->stringViewData($value, $mode);
+        $view_data = match ($type) {
+            'list', 'zset', 'hash', 'set', 'stream', 'vectorset' => $this->collectionViewData($key, $type, $mode, $subsearch),
+            'string' => $this->stringPreviewData($key, $mode),
+            default => $this->stringViewData((string) $this->getAllKeyValues($type, $key), $mode),
+        };
 
         return $this->template->render('partials/view_key', [
             'key'             => $key,
@@ -86,16 +91,21 @@ trait RedisKeyView {
         }
 
         $subkey = match ($type) {
-            'set' => Http::post('member', 0),
+            'set' => Http::post('member', ''),
             'list' => Http::post('index', 0),
-            'zset' => Http::post('range', 0),
+            'zset' => Http::post('range', ''),
             'hash' => Http::post('hash_key', ''),
             'stream' => Http::post('stream_id', ''),
             'vectorset' => Http::post('element', ''),
             default => null,
         };
 
-        $this->deleteSubKey($type, $key, $subkey);
+        if (!$this->deleteSubKey($type, $key, $subkey, Http::post('checksum', ''))) {
+            Helpers::formError('The list changed since you opened it, another item is at that index now. Nothing was removed.');
+
+            return;
+        }
+
         Http::redirect(['key', 'view', 'p', 'subsearch']);
     }
 
@@ -133,39 +143,31 @@ trait RedisKeyView {
     }
 
     /**
-     * @param array<int|string, mixed> $value
-     *
      * @return array<string, mixed>
      *
      * @throws Exception
      */
-    private function arrayViewData(string $key, string $type, array $value, string $mode, string $subsearch): array {
-        $pairs = [];
-
-        foreach ($value as $item_key => $item_value) {
-            $pairs[] = [$item_key, $item_value];
-        }
-
-        $total_items = count($pairs);
-
-        if ($subsearch !== '') {
-            $pairs = $this->filterSubItems($pairs, $subsearch);
-        }
-
-        $paginator = new Paginator($pairs, [['view', 'key', 'pp', 'subsearch'], ['p' => '']]);
-        $paginated = $paginator->getPaginated();
+    private function collectionViewData(string $key, string $type, string $mode, string $subsearch): array {
+        ['offset' => $offset, 'per_page' => $per_page] = Paginator::current();
+        $page = $this->collectionPage($type, $key, $offset, $per_page, $subsearch);
+        $paginator = new Paginator($page['items'], [['view', 'key', 'pp', 'subsearch'], ['p' => '']], $page['matched']);
 
         return [
-            'value'       => $this->formatViewItems($key, $paginated, $type, $mode, $this->hashFieldTtls($key, $type, $paginated)),
-            'encode_fn'   => null,
-            'formatted'   => null,
-            'paginator'   => $paginator->render(),
-            'total_items' => $total_items,
+            'value'        => $this->formatViewItems($key, $page['items'], $type, $mode, $this->hashFieldTtls($key, $type, $page['items'])),
+            'encode_fn'    => null,
+            'formatted'    => null,
+            'paginator'    => $paginator->render(),
+            'total_items'  => $page['total'],
+            'value_notice' => $page['complete'] ? '' : sprintf(
+                'The search looked at the first %s of %s items, the rest were not searched.',
+                Format::number($page['searched']),
+                Format::number($page['total'])
+            ),
         ];
     }
 
     /**
-     * @param array<int, array{0: int|string, 1: mixed}> $items
+     * @param array<int, array{0: int|string, 1: mixed, 2: string}> $items
      *
      * @return array<string, int>
      *
@@ -177,6 +179,28 @@ trait RedisKeyView {
         }
 
         return $this->redis->hashFieldTtl($key, array_map(static fn (array $item): string => (string) $item[0], $items));
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws Exception
+     */
+    private function stringPreviewData(string $key, string $mode): array {
+        $length = (int) $this->redis->strlen($key);
+
+        if ($length <= $this->string_preview_bytes) {
+            return $this->stringViewData((string) $this->redis->get($key), $mode);
+        }
+
+        $preview = (string) $this->redis->getRange($key, 0, $this->string_preview_bytes - 1);
+
+        // Saving a preview would cut off the rest.
+        return ['editable' => false, 'value_notice' => sprintf(
+                'Only the first %s of %s are shown, Export has the whole value.',
+                Format::bytes($this->string_preview_bytes),
+                Format::bytes($length)
+            )] + $this->stringViewData($preview, $mode);
     }
 
     /**
@@ -198,8 +222,8 @@ trait RedisKeyView {
     /**
      * Format view array items.
      *
-     * @param array<int, array{0: int|string, 1: mixed}> $value_items
-     * @param array<string, int>                         $field_ttls
+     * @param array<int, array{0: int|string, 1: mixed, 2: string}> $value_items
+     * @param array<string, int>                                    $field_ttls
      *
      * @return array<int, mixed>
      *
@@ -208,7 +232,7 @@ trait RedisKeyView {
     private function formatViewItems(string $key, array $value_items, string $type, string $mode = Value::MODE_FORMATTED, array $field_ttls = []): array {
         $items = [];
 
-        foreach ($value_items as [$item_key, $item_value]) {
+        foreach ($value_items as [$item_key, $item_value, $label]) {
             if ($type === 'vectorset') {
                 $item_value = implode(', ', $this->redis->vectorEmbedding($key, (string) $item_key));
             }
@@ -231,36 +255,13 @@ trait RedisKeyView {
                 'editable'  => Value::isEditable((string) $item_value, $encode_fn),
                 'size'      => strlen((string) $item_value),
                 'ttl'       => $field_ttls[$item_key] ?? null,
-                'sub_key'   => $type === 'zset' ? (string) $this->redis->zScore($key, $item_value) : $item_key,
+                'sub_key'   => $label,
+                // Detects a shifted list when deleting by index.
+                'checksum'  => $type === 'list' ? sha1((string) $item_value) : '',
             ];
         }
 
         return $items;
-    }
-
-    /**
-     * @param array<int, array{0: int|string, 1: mixed}> $pairs
-     *
-     * @return array<int, array{0: int|string, 1: mixed}>
-     *
-     * @throws JsonException
-     */
-    private function filterSubItems(array $pairs, string $search): array {
-        $search = mb_strtolower($search);
-
-        $filtered = array_filter($pairs, static function (array $pair) use ($search): bool {
-            [$item_key, $item_value] = $pair;
-
-            if (is_array($item_value)) {
-                $item_value = json_encode($item_value, JSON_THROW_ON_ERROR);
-            }
-
-            $haystack = $item_key.' '.(is_scalar($item_value) ? (string) $item_value : '');
-
-            return str_contains(mb_strtolower($haystack), $search);
-        });
-
-        return array_values($filtered);
     }
 
     /**
@@ -404,7 +405,7 @@ trait RedisKeyView {
             'encoders'           => Config::getEncoders(),
             'encoder'            => $encoder,
             'stream_id'          => $stream_id,
-            'element'            => (string) Http::get('element', Http::post('element', '')),
+            'element'            => (string) Http::get('element', Http::post('element', ''), true),
         ]);
     }
 

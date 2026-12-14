@@ -59,7 +59,19 @@ interface RedisCompatibilityInterface {
     /**
      * Alias to a lRem().
      */
-    public function listRem(string $key, string $value, int $count): int;
+    /**
+     * Remove the item at an index, if its SHA1 is $sha1 (when given).
+     *
+     * @return int 1 removed, 0 no such index, -1 another item is at the index now.
+     */
+    public function listRemoveIndex(string $key, int $index, string $sha1 = ''): int;
+
+    /**
+     * HSCAN or SSCAN in batches, field => value for a hash, members for a set.
+     *
+     * @return iterable<int, array<int|string, string>>
+     */
+    public function collectionScan(string $type, string $key, int $count): iterable;
 
     /**
      * Alias to a xAdd().

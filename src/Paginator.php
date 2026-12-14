@@ -21,17 +21,34 @@ readonly class Paginator {
     private int $per_page;
 
     /**
-     * @param array<int|string, mixed>              $items
+     * @param array<int|string, mixed>              $items All items, or only the current page with $total.
      * @param array<int, array<int|string, string>> $url
+     * @param int|null                              $total Count of all items.
      */
     public function __construct(
         array         $items,
-        private array $url = [['pp', 's', 'view'], ['p' => '']]
+        private array $url = [['pp', 's', 'view'], ['p' => '']],
+        ?int          $total = null
     ) {
-        $this->total = count($items);
-        $this->page = max(1, Http::get('p', 1));
-        $this->per_page = min(1000, max(1, Http::get('pp', 50))); // this is intentionally limited to 1000
-        $this->paginated = array_slice($items, $this->per_page * ($this->page - 1), $this->per_page, true);
+        ['page' => $this->page, 'per_page' => $this->per_page] = self::current();
+        $this->total = $total ?? count($items);
+        $this->paginated = $total !== null ? $items : array_slice($items, $this->offset(), $this->per_page, true);
+    }
+
+    /**
+     * The page from the URL.
+     *
+     * @return array{page: int, per_page: int, offset: int}
+     */
+    public static function current(): array {
+        $page = max(1, Http::get('p', 1));
+        $per_page = min(1000, max(1, Http::get('pp', 50))); // this is intentionally limited to 1000
+
+        return ['page' => $page, 'per_page' => $per_page, 'offset' => $per_page * ($page - 1)];
+    }
+
+    private function offset(): int {
+        return $this->per_page * ($this->page - 1);
     }
 
     /**
@@ -82,7 +99,7 @@ readonly class Paginator {
     }
 
     public function render(): string {
-        $on_page = $this->paginated !== [] ? 1 : 0;
+        $count = count($this->paginated);
 
         /** @var array<int, int> $select */
         $select = [50, 100, 200, 300, 400, 500, 1000];
@@ -93,8 +110,8 @@ readonly class Paginator {
         }
 
         return Template::get()->render('components/paginator', [
-            'first_on_page' => Format::number((int) array_key_first($this->paginated) + $on_page),
-            'last_on_page'  => Format::number((int) array_key_last($this->paginated) + $on_page),
+            'first_on_page' => Format::number($count > 0 ? $this->offset() + 1 : 0),
+            'last_on_page'  => Format::number($count > 0 ? $this->offset() + $count : 0),
             'total'         => Format::number($this->total),
             'current_page'  => $this->page,
             'per_page'      => $this->per_page,

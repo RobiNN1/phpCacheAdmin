@@ -29,6 +29,7 @@ trait RedisTrait {
     use RedisLatency;
     use RedisClients;
     use RedisKeyView;
+    use RedisCollections;
     use RedisKeysList;
     use RedisStreamGroups;
     use RedisVectorSet;

@@ -180,10 +180,29 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
     }
 
     /**
+     * @return iterable<int, array<int|string, string>>
+     *
      * @throws RedisClusterException
      */
-    public function listRem(string $key, string $value, int $count): int {
-        return $this->lrem($key, $value, $count);
+    public function collectionScan(string $type, string $key, int $count): iterable {
+        $iterator = null;
+
+        do {
+            $batch = $type === 'hash' ? $this->hscan($key, $iterator, null, $count) : $this->sscan($key, $iterator, null, $count);
+
+            if (is_array($batch) && $batch !== []) {
+                yield $batch;
+            }
+        } while ($batch !== false && $iterator !== null && (string) $iterator !== '0');
+    }
+
+    /**
+     * @throws RedisClusterException
+     */
+    public function listRemoveIndex(string $key, int $index, string $sha1 = ''): int {
+        [$script, $args] = $this->listRemoveScript($index, $sha1);
+
+        return (int) $this->eval($script, [$key, ...$args], 1);
     }
 
     /**

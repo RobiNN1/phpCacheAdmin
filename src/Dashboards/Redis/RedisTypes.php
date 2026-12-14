@@ -87,36 +87,35 @@ trait RedisTypes {
                 $value = $this->redis->get($key);
                 break;
             case 'set':
-                $members = $this->redis->sMembers($key);
-                $value = $members[Http::get('member', 0)];
+                $member = (string) Http::get('member', '', true);
+                $value = $member !== '' && $this->redis->sIsMember($key, $member) ? $member : '';
                 break;
             case 'list':
                 $index = Http::get('index', 0);
                 $value = $this->redis->lIndex($key, $index);
                 break;
             case 'zset':
-                $ranges = $this->redis->zRange($key, 0, -1);
-                $range = Http::get('range', 0);
-
-                $value = $ranges[$range];
-                $score = $this->redis->zScore($key, $value);
+                $member = (string) Http::get('range', '', true);
+                // phpredis returns false and Predis null for a missing member.
+                $score = $member !== '' ? $this->redis->zScore($key, $member) : false;
+                $value = is_numeric($score) ? $member : '';
+                $score = is_numeric($score) ? (float) $score : 0;
                 break;
             case 'hash':
-                $keys = array_keys($this->redis->hGetAll($key));
-                $hash_key = (string) Http::get('hash_key', $keys[0]);
+                $hash_key = (string) Http::get('hash_key', '', true);
                 $value = $this->redis->hGet($key, $hash_key);
                 break;
             case 'stream':
-                $ranges = $this->redis->xRange($key, '-', '+');
                 $stream_id = Http::get('stream_id', '');
-                $value = $ranges[$stream_id] ?? [];
+                $entry = $stream_id !== '' ? $this->redis->xRange($key, $stream_id, $stream_id) : [];
+                $value = is_array($entry) ? ($entry[$stream_id] ?? []) : [];
                 $value = json_encode($value, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
                 break;
             case 'json':
                 $value = $this->redis->jsonGet($key);
                 break;
             case 'vectorset':
-                $element = (string) Http::get('element', '');
+                $element = (string) Http::get('element', '', true);
                 $value = implode(', ', $this->redis->vectorEmbedding($key, $element));
                 break;
             default:
@@ -191,8 +190,8 @@ trait RedisTypes {
                 $this->redis->zAdd($key, $options['zset_score'], $value);
                 break;
             case 'hash':
-                if ($this->redis->hExists($key, Http::get('hash_key', ''))) {
-                    $this->redis->hDel($key, Http::get('hash_key', ''));
+                if ($this->redis->hExists($key, Http::get('hash_key', '', true))) {
+                    $this->redis->hDel($key, Http::get('hash_key', '', true));
                 }
 
                 $this->redis->hSet($key, $options['hash_key'], $value);
@@ -229,8 +228,8 @@ trait RedisTypes {
                     break;
                 }
 
-                if (Http::get('element', '') !== $element) {
-                    $this->redis->vectorRem($key, (string) Http::get('element', ''));
+                if (Http::get('element', '', true) !== $element) {
+                    $this->redis->vectorRem($key, (string) Http::get('element', '', true));
                 }
 
                 $this->redis->vectorAdd($key, $element, $vector);
@@ -265,21 +264,19 @@ trait RedisTypes {
     }
 
     /**
+     * False when another list item is at the index now, $checksum is the SHA1 of the shown one.
+     *
      * @throws Exception
      */
-    public function deleteSubKey(string $type, string $key, int|string|null $subkey = null): void {
+    public function deleteSubKey(string $type, string $key, int|string|null $subkey = null, string $checksum = ''): bool {
         switch ($type) {
             case 'set':
-                $members = $this->redis->sMembers($key);
-                $this->redis->sRem($key, $members[$subkey]);
+                $this->redis->sRem($key, (string) $subkey);
                 break;
             case 'list':
-                $value = $this->redis->lIndex($key, $subkey);
-                $this->redis->listRem($key, ($value !== false ? $value : ''), -1);
-                break;
+                return $this->redis->listRemoveIndex($key, (int) $subkey, $checksum) !== -1;
             case 'zset':
-                $ranges = $this->redis->zRange($key, 0, -1);
-                $this->redis->zRem($key, $ranges[$subkey]);
+                $this->redis->zRem($key, (string) $subkey);
                 break;
             case 'hash':
                 $this->redis->hDel($key, $subkey);
@@ -292,6 +289,8 @@ trait RedisTypes {
                 break;
             default:
         }
+
+        return true;
     }
 
     /**

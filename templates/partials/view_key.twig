@@ -80,6 +80,10 @@
     {{ include('partials/vector_set.twig') }}
 {% endif %}
 
+{% if value_notice|default('') is not empty %}
+    {{ include('components/alert.twig', {message: value_notice|e, inline: true}) }}
+{% endif %}
+
 {% if value is iterable %}
     {{ include('partials/view_key_array.twig') }}
 {% else %}

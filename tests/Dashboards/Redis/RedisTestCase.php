@@ -451,6 +451,162 @@ abstract class RedisTestCase extends TestCase {
     /**
      * @throws Exception
      */
+    public function testCollectionPageOfAList(): void {
+        $this->redis->rPush('pu-page-list', ...array_map(static fn (int $i): string => 'v'.$i, range(0, 9)));
+
+        $page = $this->dashboard->collectionPage('list', 'pu-page-list', 4, 3);
+
+        $this->assertSame([[4, 'v4', '4'], [5, 'v5', '5'], [6, 'v6', '6']], $page['items']);
+        $this->assertSame(10, $page['total']);
+        $this->assertSame(10, $page['matched']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCollectionPageOfASortedSetHasTheScores(): void {
+        $this->redis->zAdd('pu-page-zset', 1, 'a', 2, 'b', 3, 'c');
+
+        $page = $this->dashboard->collectionPage('zset', 'pu-page-zset', 1, 5);
+
+        $this->assertSame(['b', 'c'], array_column($page['items'], 0));
+        $this->assertSame([2.0, 3.0], array_map(floatval(...), array_column($page['items'], 2)));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCollectionPagesOfAHashCoverEveryField(): void {
+        foreach (range(1, 25) as $i) {
+            $this->redis->hSet('pu-page-hash', 'f'.$i, 'v'.$i);
+        }
+
+        $fields = [];
+
+        foreach ([0, 10, 20] as $offset) {
+            $page = $this->dashboard->collectionPage('hash', 'pu-page-hash', $offset, 10);
+            $fields = [...$fields, ...array_column($page['items'], 0)];
+            $this->assertSame(25, $page['matched']);
+        }
+
+        $this->assertEqualsCanonicalizing(array_map(static fn (int $i): string => 'f'.$i, range(1, 25)), $fields);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCollectionPageOfASetIsByMember(): void {
+        $this->redis->sAdd('pu-page-set', 'x', 'y');
+
+        $page = $this->dashboard->collectionPage('set', 'pu-page-set', 0, 10);
+
+        $this->assertEqualsCanonicalizing(['x', 'y'], array_column($page['items'], 0));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCollectionPageOfAStreamPastTheFirstBatch(): void {
+        // More than one XRANGE batch.
+        foreach (range(1, 1005) as $i) {
+            $this->redis->streamAdd('pu-page-stream', $i.'-0', ['n' => (string) $i]);
+        }
+
+        $page = $this->dashboard->collectionPage('stream', 'pu-page-stream', 1000, 10);
+
+        $this->assertSame(['1001-0', '1002-0', '1003-0', '1004-0', '1005-0'], array_column($page['items'], 0));
+        $this->assertSame(1005, $page['total']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCollectionSearchCountsTheMatches(): void {
+        foreach (range(1, 30) as $i) {
+            $this->redis->hSet('pu-page-search', 'f'.$i, $i % 3 === 0 ? 'Needle '.$i : 'hay');
+        }
+
+        $page = $this->dashboard->collectionPage('hash', 'pu-page-search', 0, 4, 'needle');
+
+        $this->assertSame(10, $page['matched']);
+        $this->assertCount(4, $page['items']);
+        $this->assertTrue($page['complete']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCollectionSearchStopsAtTheLimit(): void {
+        (new ReflectionProperty($this->dashboard, 'collection_search_limit'))->setValue($this->dashboard, 5);
+        $this->redis->rPush('pu-page-limit', ...array_fill(0, 8, 'same'));
+
+        $page = $this->dashboard->collectionPage('list', 'pu-page-limit', 0, 10, 'same');
+
+        $this->assertFalse($page['complete']);
+        $this->assertSame(5, $page['searched']);
+        $this->assertCount(5, $page['items']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCollectionSearchMatchesTheLabel(): void {
+        $this->redis->zAdd('pu-page-label', 42, 'm');
+
+        $page = $this->dashboard->collectionPage('zset', 'pu-page-label', 0, 10, '42');
+
+        $this->assertSame(['m'], array_column($page['items'], 0));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditFormFindsASetMemberByName(): void {
+        $this->redis->sAdd('pu-edit-set', 'a', 'b');
+        Request::setGet('member', 'b');
+
+        $this->assertSame('b', $this->dashboard->getKeyValue('set', 'pu-edit-set')[0]);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditFormFindsASortedSetMemberWithItsScore(): void {
+        $this->redis->zAdd('pu-edit-zset', 1, 'a', 7, 'b');
+        Request::setGet('range', 'b');
+
+        [$value, , $score] = $this->dashboard->getKeyValue('zset', 'pu-edit-zset');
+
+        $this->assertSame('b', $value);
+        $this->assertSame(7.0, $score);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditFormOfARemovedMemberIsEmpty(): void {
+        $this->redis->sAdd('pu-edit-gone', 'a');
+        Request::setGet('member', 'gone');
+
+        $this->assertSame('', $this->dashboard->getKeyValue('set', 'pu-edit-gone')[0]);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testViewOfABigStringShowsOnlyTheStart(): void {
+        $this->redis->set('pu-big-string', str_repeat('a', 1_048_576).'tail');
+        Request::setGet('key', 'pu-big-string');
+
+        $html = (string) $this->callPrivate($this->dashboard, 'viewKey');
+
+        $this->assertStringContainsString('Only the first 1', $html);
+        $this->assertStringNotContainsString('tail', $html);
+    }
+
+    /**
+     * @throws Exception
+     */
     public function testDeleteSubKeyFromHash(): void {
         $this->saveData(['rtype' => 'hash', 'key' => 'pu-del-hash', 'value' => 'v1', 'hash_key' => 'f1']);
         $this->saveData(['rtype' => 'hash', 'key' => 'pu-del-hash', 'value' => 'v2', 'hash_key' => 'f2']);
@@ -476,13 +632,48 @@ abstract class RedisTestCase extends TestCase {
     /**
      * @throws Exception
      */
+    public function testDeleteSubKeyFromListRemovesTheIndexNotTheValue(): void {
+        $this->redis->rPush('pu-del-dup', 'x', 'y', 'x', 'y');
+
+        // LREM would remove the first or the last 'x'.
+        $this->assertTrue($this->dashboard->deleteSubKey('list', 'pu-del-dup', 2, sha1('x')));
+
+        $this->assertSame(['x', 'y', 'y'], $this->dashboard->getAllKeyValues('list', 'pu-del-dup'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testDeleteSubKeyFromListIsRefusedWhenTheListShifted(): void {
+        $this->redis->rPush('pu-del-shift', 'a', 'b', 'c');
+        $this->redis->lPush('pu-del-shift', 'z'); // 'b' was at index 1.
+
+        $this->assertFalse($this->dashboard->deleteSubKey('list', 'pu-del-shift', 1, sha1('b')));
+
+        $this->assertSame(['z', 'a', 'b', 'c'], $this->dashboard->getAllKeyValues('list', 'pu-del-shift'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testDeleteSubKeyFromListPastTheEnd(): void {
+        $this->redis->rPush('pu-del-end', 'a');
+
+        $this->assertTrue($this->dashboard->deleteSubKey('list', 'pu-del-end', 5));
+
+        $this->assertSame(['a'], $this->dashboard->getAllKeyValues('list', 'pu-del-end'));
+    }
+
+    /**
+     * @throws Exception
+     */
     public function testDeleteSubKeyFromSet(): void {
         $this->saveData(['rtype' => 'set', 'key' => 'pu-del-set', 'value' => 'm1']);
         $this->saveData(['rtype' => 'set', 'key' => 'pu-del-set', 'value' => 'm2']);
 
-        $this->dashboard->deleteSubKey('set', 'pu-del-set', 0);
+        $this->dashboard->deleteSubKey('set', 'pu-del-set', 'm1');
 
-        $this->assertCount(1, $this->dashboard->getAllKeyValues('set', 'pu-del-set'));
+        $this->assertSame(['m2'], $this->dashboard->getAllKeyValues('set', 'pu-del-set'));
     }
 
     /**
@@ -492,7 +683,7 @@ abstract class RedisTestCase extends TestCase {
         $this->saveData(['rtype' => 'zset', 'key' => 'pu-del-zset', 'value' => 'm1', 'score' => 1]);
         $this->saveData(['rtype' => 'zset', 'key' => 'pu-del-zset', 'value' => 'm2', 'score' => 2]);
 
-        $this->dashboard->deleteSubKey('zset', 'pu-del-zset', 0);
+        $this->dashboard->deleteSubKey('zset', 'pu-del-zset', 'm1');
 
         $this->assertSame(['m2'], $this->dashboard->getAllKeyValues('zset', 'pu-del-zset'));
     }

@@ -61,7 +61,7 @@
             {% if not readonly %}
                 <div>
                     {% if item.editable ?? true %}
-                        <a href="{{ edit_url }}&{{ types[type].param }}={{ item.key ~ item_encode_url }}" class="inline-flex gap-1 items-center mr-3 font-semibold text-gray-600 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-300">
+                        <a href="{{ edit_url }}&{{ types[type].param }}={{ item.key|url_encode ~ item_encode_url }}" class="inline-flex gap-1 items-center mr-3 font-semibold text-gray-600 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-300">
                             {{ svg('edit', 16) }} Edit
                         </a>
                     {% else %}
@@ -71,6 +71,9 @@
                     <form method="post" action="{{ view_url|default('') }}" class="inline">
                         <input type="hidden" name="csrf_token" value="{{ csrf }}">
                         <input type="hidden" name="{{ types[type].param }}" value="{{ item.key }}">
+                        {% if item.checksum %}
+                            <input type="hidden" name="checksum" value="{{ item.checksum }}">
+                        {% endif %}
                         <button type="submit" name="deletesub" class="inline-flex gap-1 items-center font-semibold text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                                 data-confirm="Are you sure you want to remove this item?">
                             {{ svg('trash', 16) }} Delete

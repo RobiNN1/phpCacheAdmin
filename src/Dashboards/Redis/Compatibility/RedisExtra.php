@@ -56,7 +56,7 @@ trait RedisExtra {
         }
 
         static $script = null;
-        $script ??= (string) file_get_contents(__DIR__.'/get_key_info.lua');
+        $script ??= (string) file_get_contents(__DIR__.'/lua/get_key_info.lua');
 
         if ($script === '') {
             return null;
@@ -67,10 +67,23 @@ trait RedisExtra {
         return $this->key_info_sha = is_string($sha) && $sha !== '' ? $sha : null;
     }
 
+    /**
+     * The script and its arguments for listRemoveIndex().
+     *
+     * @return array{0: string, 1: array<int, string>}
+     */
+    protected function listRemoveScript(int $index, string $sha1): array {
+        static $script = null;
+        $script ??= (string) file_get_contents(__DIR__.'/lua/list_remove_index.lua');
+
+        // Only has to differ from the items.
+        return [$script, [(string) $index, $sha1, uniqid("\0pca-removed:", true)]];
+    }
+
     protected function memoryUsageScript(): string {
         static $script = null;
 
-        return $script ??= (string) file_get_contents(__DIR__.'/memory_usage.lua');
+        return $script ??= (string) file_get_contents(__DIR__.'/lua/memory_usage.lua');
     }
 
     /**

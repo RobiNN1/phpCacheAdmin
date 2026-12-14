@@ -209,8 +209,25 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         }
     }
 
-    public function listRem(string $key, string $value, int $count): int {
-        return $this->lrem($key, $count, $value);
+    /**
+     * @return iterable<int, array<int|string, string>>
+     */
+    public function collectionScan(string $type, string $key, int $count): iterable {
+        $cursor = '0';
+
+        do {
+            [$cursor, $batch] = $type === 'hash' ? $this->hscan($key, $cursor, ['COUNT' => $count]) : $this->sscan($key, $cursor, ['COUNT' => $count]);
+
+            if (is_array($batch) && $batch !== []) {
+                yield $batch;
+            }
+        } while ((string) $cursor !== '0');
+    }
+
+    public function listRemoveIndex(string $key, int $index, string $sha1 = ''): int {
+        [$script, $args] = $this->listRemoveScript($index, $sha1);
+
+        return (int) $this->eval($script, 1, $key, ...$args);
     }
 
     /**

@@ -589,24 +589,31 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      * @throws Exception
      */
     public function jsonGet(string $key): string {
-        return (string) $this->json('jsonget', $key, [$key]);
+        return (string) $this->keyCommand('jsonget', $key, [$key]);
     }
 
     /**
      * @throws Exception
      */
     public function jsonSet(string $key, mixed $path): bool {
-        return (string) $this->json('jsonset', $key, [$key, '$', $path]) === 'OK';
+        return (string) $this->keyCommand('jsonset', $key, [$key, '$', $path]) === 'OK';
     }
 
     /**
-     * Predis cannot route JSON.* commands, so the slot is set on the command from the key.
+     * @throws Exception
+     */
+    public function renameNx(string $key, string $target): bool {
+        return (int) $this->keyCommand('renamenx', $key, [$key, $target]) === 1;
+    }
+
+    /**
+     * For the commands Predis cannot route (JSON.*, RENAMENX), the slot is set on the command from the key.
      *
      * @param array<int, mixed> $arguments
      *
      * @throws Exception
      */
-    private function json(string $id, string $key, array $arguments): mixed {
+    private function keyCommand(string $id, string $key, array $arguments): mixed {
         $command = $this->createCommand($id, $arguments);
         $command->setSlot((new RedisStrategy())->getSlotByKey($key));
 

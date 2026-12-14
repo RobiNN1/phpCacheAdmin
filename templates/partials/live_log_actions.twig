@@ -1,0 +1,6 @@
+{# Freeze, Copy and Download for a live capture log, scripts.js live_log() wires them by the prefix. #}
+<div class="flex gap-3 items-center text-xs font-semibold">
+    {% for action in ['freeze', 'copy', 'download'] %}
+        <button type="button" id="{{ prefix }}_{{ action }}" class="cursor-pointer text-primary-500 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-500">{{ action|capitalize }}</button>
+    {% endfor %}
+</div>

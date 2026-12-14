@@ -1261,6 +1261,90 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
+     * @param array<int, array<string, mixed>> $recommendations
+     *
+     * @return array<int, string>
+     */
+    private function recommendationNames(array $recommendations): array {
+        return array_column($recommendations, 'name');
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisRecommendsKeysExpiringAtOnce(): void {
+        foreach (range(1, 60) as $i) {
+            $this->redis->setex('pu-rec:wave:'.$i, 3600, 'v');
+        }
+
+        $wave = $this->findRow($this->recommendationsFor(), 'Keys expiring at once');
+
+        $this->assertSame('warning', $wave['status']);
+        $this->assertStringStartsWith('60 of the sampled keys (100', (string) $wave['detail']);
+        $this->assertCount(5, $wave['keys']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisDoesNotFlagASteadyExpiryRate(): void {
+        // One key per minute is what keys written all the time with the same TTL look like.
+        foreach (range(0, 59) as $i) {
+            $this->redis->setex('pu-rec:steady:'.$i, $i * 60 + 30, 'v');
+        }
+
+        $this->assertNotContains('Keys expiring at once', $this->recommendationNames($this->recommendationsFor()));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisDoesNotFlagAFewKeysExpiringAtOnce(): void {
+        foreach (range(1, 40) as $i) {
+            $this->redis->setex('pu-rec:few:'.$i, 3600, 'v');
+        }
+
+        $this->assertNotContains('Keys expiring at once', $this->recommendationNames($this->recommendationsFor()));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisRecommendsShorterKeyNames(): void {
+        foreach (range(1, 10) as $i) {
+            $this->redis->set('pu-rec:long:'.$i.':'.str_repeat('x', 250), 'v');
+        }
+
+        $names = $this->findRow($this->recommendationsFor(), 'Long key names');
+
+        $this->assertSame('info', $names['status']);
+        $this->assertStringStartsWith('10 of the sampled keys', (string) $names['detail']);
+        $this->assertCount(5, $names['keys']);
+        $this->assertStringEndsWith('bytes', (string) $names['keys'][0]['note']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisRecommendsShorterKeyNamesByTheAverage(): void {
+        // None is 200 bytes long, but all of them are long.
+        $this->redis->set('pu-rec:avg:a:'.str_repeat('x', 150), 'v');
+        $this->redis->set('pu-rec:avg:b:'.str_repeat('x', 150), 'v');
+
+        $this->assertContains('Long key names', $this->recommendationNames($this->recommendationsFor()));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAnalysisDoesNotFlagShortKeyNames(): void {
+        $this->redis->set('pu-rec:short:1', 'v');
+        $this->redis->set('pu-rec:short:2', 'v');
+
+        $this->assertNotContains('Long key names', $this->recommendationNames($this->recommendationsFor()));
+    }
+
+    /**
      * @throws Exception
      */
     public function testAnalysisWithoutMemoryUsage(): void {

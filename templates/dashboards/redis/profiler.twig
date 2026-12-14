@@ -40,11 +40,14 @@
 <div class="p-4 card">
     <div class="flex justify-between items-center mb-3">
         <h2 class="text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Commands</h2>
-        <span id="profiler_status" class="text-xs text-gray-600 dark:text-gray-300">Not running.</span>
+        <div class="flex gap-4 items-center">
+            <span id="profiler_status" class="text-xs text-gray-600 dark:text-gray-300">Not running.</span>
+            {{ include('partials/live_log_actions.twig', {prefix: 'profiler'}) }}
+        </div>
     </div>
 
     <div id="profiler_log" class="overflow-y-auto p-2 h-128 font-mono text-xs rounded border border-gray-200 dark:border-gray-700">
-        <div id="profiler_empty" class="text-gray-600 dark:text-gray-300">Start the profiler to watch commands as they run.</div>
+        <div data-empty class="text-gray-600 dark:text-gray-300">Start the profiler to watch commands as they run.</div>
     </div>
 
     <template id="profiler_row">
@@ -61,6 +64,8 @@
         The dashboard's own commands show up here too.
         In a cluster every node is watched at once, nodes that cannot be reached are skipped.
         Arguments longer than 512 characters are cut for display.
+        Freeze holds new commands back so the log can be read while the capture goes on,
+        Copy and Download take the commands the filter shows.
     </p>
 </div>
 
@@ -78,12 +83,14 @@
         let running = false;
         let captured = 0;
 
-        const append_command = (command) => {
-            const empty = document.getElementById('profiler_empty');
-            if (empty) {
-                empty.remove();
-            }
+        const apply_filter = (line) => {
+            const needle = filter_input.value.trim().toLowerCase();
+            line.hidden = needle !== '' && !line.dataset.text.includes(needle);
+        };
 
+        const log = live_log(log_box, 'profiler', max_rendered, apply_filter);
+
+        const append_command = (command) => {
             const row = document.getElementById('profiler_row').content.cloneNode(true);
             const [time, origin, name, args] = row.querySelectorAll('span');
             const at = new Date(command.time * 1000);
@@ -93,20 +100,9 @@
             name.textContent = command.command;
             args.textContent = command.args.map(a => JSON.stringify(a)).join(' ');
 
-            const line = log_box.appendChild(row.firstElementChild);
+            const line = row.firstElementChild;
             line.dataset.text = (command.command + ' ' + command.args.join(' ') + ' ' + command.addr).toLowerCase();
-            apply_filter(line);
-
-            while (log_box.children.length > max_rendered) {
-                log_box.removeChild(log_box.firstChild);
-            }
-
-            log_box.scrollTop = log_box.scrollHeight;
-        };
-
-        const apply_filter = (line) => {
-            const needle = filter_input.value.trim().toLowerCase();
-            line.hidden = needle !== '' && !line.dataset.text.includes(needle);
+            log.add(line);
         };
 
         filter_input.addEventListener('input', () => {
@@ -157,7 +153,7 @@
         });
 
         document.getElementById('profiler_clear').addEventListener('click', () => {
-            log_box.innerHTML = '';
+            log.clear();
             captured = 0;
             counter.textContent = '0';
         });

@@ -2175,3 +2175,98 @@ document.addEventListener('DOMContentLoaded', () => {
         auth_setup();
     }
 });
+
+/**
+ * A live capture log (Profiler, Pub/Sub monitor). It keeps the last max_lines, follows new lines unless scrolled up,
+ * and wires the {prefix}_freeze, {prefix}_copy and {prefix}_download buttons. A frozen log holds new lines back
+ * while the capture goes on, so it can be read. prepare(line) runs on a line right before it is shown.
+ */
+const live_log = (box, prefix, max_lines, prepare = null) => {
+    const freeze_btn = document.getElementById(`${prefix}_freeze`);
+    const copy_btn = document.getElementById(`${prefix}_copy`);
+    let held = null;
+
+    const show = (lines) => {
+        const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 20;
+
+        box.querySelector('[data-empty]')?.remove();
+        lines.forEach(line => {
+            prepare?.(line);
+            box.appendChild(line);
+        });
+
+        while (box.children.length > max_lines) {
+            box.firstElementChild.remove();
+        }
+
+        if (follow) {
+            box.scrollTop = box.scrollHeight;
+        }
+    };
+
+    const freeze_label = () => {
+        if (held === null) {
+            freeze_btn.textContent = 'Freeze';
+        } else {
+            freeze_btn.textContent = held.length > 0 ? `Resume (${held.length.toLocaleString()} new)` : 'Resume';
+        }
+    };
+
+    // What is on screen, the lines a filter hides are left out.
+    const text = () => [...box.children]
+        .filter(line => !line.hidden && !line.hasAttribute('data-empty'))
+        .map(line => [...line.children].map(part => part.textContent).filter(part => part !== '').join(' '))
+        .join('\n');
+
+    freeze_btn.addEventListener('click', () => {
+        if (held === null) {
+            held = [];
+        } else {
+            const lines = held;
+            held = null;
+            show(lines);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        freeze_label();
+    });
+
+    // The Clipboard API needs HTTPS or localhost, without it Download is left.
+    copy_btn.hidden = navigator.clipboard === undefined;
+
+    copy_btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(text())
+            .then(() => copy_btn.textContent = 'Copied')
+            .catch(() => copy_btn.textContent = 'Copy failed')
+            .finally(() => setTimeout(() => copy_btn.textContent = 'Copy', 1500));
+    });
+
+    document.getElementById(`${prefix}_download`).addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([text() + '\n'], {type: 'text/plain'}));
+        // In local time, like the lines.
+        const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+        link.download = `${prefix}-${now.toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`;
+        link.click();
+        URL.revokeObjectURL(link.href);
+    });
+
+    return {
+        add: (line) => {
+            if (held === null) {
+                show([line]);
+                return;
+            }
+
+            held.push(line);
+            held.splice(0, held.length - max_lines);
+            freeze_label();
+        },
+        clear: () => {
+            box.innerHTML = '';
+            held = held === null ? null : [];
+
+            freeze_label();
+        },
+    };
+};

@@ -70,7 +70,10 @@
     </div>
 
     <div class="p-4 mb-2 card">
-        <h2 class="mb-4 text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Message monitor</h2>
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-sm font-bold uppercase text-primary-900 dark:text-primary-400">Message monitor</h2>
+            {{ include('partials/live_log_actions.twig', {prefix: 'pubsub'}) }}
+        </div>
         <div class="flex flex-wrap gap-2 items-end mb-4">
             <div class="w-full sm:w-48">
                 {{ include('components/input.twig', {
@@ -95,7 +98,7 @@
         </div>
 
         <div id="pubsub_messages" class="overflow-y-auto p-2 h-80 font-mono text-xs rounded border border-gray-200 dark:border-gray-700">
-            <div id="pubsub_messages_empty" class="text-gray-600 dark:text-gray-300">Not subscribed.</div>
+            <div data-empty class="text-gray-600 dark:text-gray-300">Not subscribed.</div>
         </div>
 
         <template id="pubsub_message_row">
@@ -109,6 +112,7 @@
             Messages are captured via AJAX polling ({{ pubsub_window }}s window per request),
             so messages published in the short gap between two requests may be missed.
             While subscribed, the monitor itself counts as one pattern subscription.
+            Freeze holds new messages back so the log can be read while the monitor goes on.
         </div>
     </div>
 </div>
@@ -236,25 +240,16 @@
         const max_rendered_messages = 500;
         const pending_local = []; // own published messages already shown, to skip when the capture also returns them
 
-        const append_message = (message) => {
-            const empty = document.getElementById('pubsub_messages_empty');
-            if (empty) {
-                empty.remove();
-            }
+        const log = live_log(messages_box, 'pubsub', max_rendered_messages);
 
-            const line = document.getElementById('pubsub_message_row').content.cloneNode(true);
+        const append_message = (message) => {
+            const line = document.getElementById('pubsub_message_row').content.cloneNode(true).firstElementChild;
             const [time, channel, payload] = line.querySelectorAll('span');
 
             time.textContent = new Date(message.time * 1000).toLocaleTimeString();
             channel.textContent = message.channel;
             payload.textContent = message.message;
-            messages_box.appendChild(line);
-
-            while (messages_box.children.length > max_rendered_messages) {
-                messages_box.removeChild(messages_box.firstChild);
-            }
-
-            messages_box.scrollTop = messages_box.scrollHeight;
+            log.add(line);
         };
 
         const poll_messages = () => {
@@ -311,7 +306,7 @@
         });
 
         document.getElementById('pubsub_clear').addEventListener('click', () => {
-            messages_box.innerHTML = '';
+            log.clear();
         });
     });
 </script>

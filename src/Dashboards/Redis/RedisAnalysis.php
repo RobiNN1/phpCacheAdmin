@@ -66,6 +66,29 @@ trait RedisAnalysis {
     private int $finding_examples = 5;
 
     /**
+     * Expiries are tallied per minute this far ahead, a week is at most 10 080 minutes to keep count of.
+     */
+    private int $expiry_horizon = 604_800;
+
+    /**
+     * The fewest sampled keys in one minute worth a warning.
+     */
+    private int $expiry_wave_keys = 50;
+
+    /**
+     * How many times busier than the steady rate a minute has to be. Keys written all the time with
+     * the same TTL also expire all the time, that is a steady rate and not a wave.
+     */
+    private int $expiry_wave_ratio = 10;
+
+    private int $long_name_bytes = 200;
+
+    /**
+     * Above this average, the names themselves are worth shortening even when none is long.
+     */
+    private int $long_name_average = 100;
+
+    /**
      * The two halves of the KEYSIZES section, bytes for strings and items for the rest.
      *
      * @var array<string, array<string, string>>
@@ -553,6 +576,84 @@ trait RedisAnalysis {
     }
 
     /**
+     * A minute in which many more keys expire than in an average one: a wave of misses that all reload at once.
+     *
+     * @param array<int, array{count: int, keys: array<int, string>}> $minutes
+     *
+     * @return array<string, mixed>|null
+     */
+    private function expiryWaveRecommendation(array $minutes): ?array {
+        if ($minutes === []) {
+            return null;
+        }
+
+        $minute = (int) array_key_first($minutes);
+
+        foreach ($minutes as $next => $bucket) {
+            if ($bucket['count'] > $minutes[$minute]['count']) {
+                $minute = $next;
+            }
+        }
+
+        $count = $minutes[$minute]['count'];
+        $expiring = array_sum(array_column($minutes, 'count'));
+        // From now to the last minute in which a sampled key expires, empty minutes included.
+        $average = $expiring / (max(array_keys($minutes)) + 1);
+
+        if ($count < $this->expiry_wave_keys || $count < $average * $this->expiry_wave_ratio) {
+            return null;
+        }
+
+        $at = time() + $minute * 60;
+
+        return [
+            'name'       => 'Keys expiring at once',
+            'status'     => 'warning',
+            'directive'  => '',
+            'detail'     => sprintf(
+                '%s of the sampled keys (%s%% of those that expire within a week) expire in the same minute, in %s (%s).',
+                Format::number($count),
+                Format::number($this->percent($count, $expiring), 2),
+                $minute > 0 ? Format::seconds($minute * 60, false, 2) : 'less than a minute',
+                Format::time($at)
+            ),
+            'suggestion' => 'Keys written together with the same TTL expire together, every client then misses at once and reloads them from the backend (a cache stampede). Add a random jitter to the TTL when writing, e.g. ±10%, or refresh popular keys before they expire.',
+            'keys'       => array_map(static fn (string $key): array => ['key' => $key, 'note' => ''], $minutes[$minute]['keys']),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $findings
+     *
+     * @return array<string, mixed>|null
+     */
+    private function longNamesRecommendation(array $findings, int $scanned): ?array {
+        $average = $scanned > 0 ? $findings['name_bytes'] / $scanned : 0;
+        $long = $findings['long_names']['count'];
+
+        if ($average < $this->long_name_average && ($long < 10 || $this->percent($long, $scanned) < 1.0)) {
+            return null;
+        }
+
+        return [
+            'name'       => 'Long key names',
+            'status'     => 'info',
+            'directive'  => '',
+            'detail'     => sprintf(
+                '%s of the sampled keys have names of %s bytes or more, the average name is %s bytes.',
+                Format::number($long),
+                Format::number($this->long_name_bytes),
+                Format::number($average)
+            ),
+            'suggestion' => 'Every key name is kept in memory, sent to the replicas and in every command that uses the key. Shorten long prefixes, and hash long natural identifiers instead of embedding them, while keeping the names readable.',
+            'keys'       => array_map(
+                static fn (array $row): array => ['key' => $row['key'], 'note' => Format::number($row['bytes']).' bytes'],
+                $this->topRows($findings['long_names']['keys'], 'bytes', $this->finding_examples)
+            ),
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $analysis
      * @param array<string, mixed> $findings
      * @param array<string, mixed> $context
@@ -566,6 +667,8 @@ trait RedisAnalysis {
             $this->longCollectionsRecommendation($findings['long_collections'], $analysis['top_length']),
             $this->noExpiryRecommendation($analysis['summary'], $context, $analysis['memory']),
             $this->hashEncodingRecommendation($findings['big_hashes'], $context),
+            $this->expiryWaveRecommendation($findings['expiry_minutes']),
+            $this->longNamesRecommendation($findings, $analysis['summary']['scanned']),
         ]));
 
         usort($recommendations, fn (array $a, array $b): int => ($this->status_order[$a['status']] ?? PHP_INT_MAX) <=> ($this->status_order[$b['status']] ?? PHP_INT_MAX));
@@ -675,6 +778,9 @@ trait RedisAnalysis {
                 'big_keys'         => ['count' => 0, 'largest' => 0],
                 'long_collections' => ['count' => 0, 'longest' => 0],
                 'big_hashes'       => ['count' => 0, 'keys' => []],
+                'expiry_minutes'   => [],
+                'name_bytes'       => 0,
+                'long_names'       => ['count' => 0, 'keys' => []],
             ],
         ];
     }
@@ -728,6 +834,47 @@ trait RedisAnalysis {
         }
 
         $this->collectFindings($stats['findings'], $row, $options['hash_limit']);
+        $this->collectExpiry($stats['findings']['expiry_minutes'], $key, $ttl);
+        $this->collectName($stats['findings'], $key);
+    }
+
+    /**
+     * Count the keys by the minute they expire in, counted from the time of the sample.
+     *
+     * @param array<int, array{count: int, keys: array<int, string>}> $minutes
+     */
+    private function collectExpiry(array &$minutes, string $key, int $ttl): void {
+        if ($ttl < 0 || $ttl >= $this->expiry_horizon) {
+            return;
+        }
+
+        $minute = intdiv($ttl, 60);
+        $minutes[$minute] ??= ['count' => 0, 'keys' => []];
+        $minutes[$minute]['count']++;
+
+        if (count($minutes[$minute]['keys']) < $this->finding_examples) {
+            $minutes[$minute]['keys'][] = $key;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $findings
+     */
+    private function collectName(array &$findings, string $key): void {
+        $length = strlen($key);
+        $findings['name_bytes'] += $length;
+
+        if ($length < $this->long_name_bytes) {
+            return;
+        }
+
+        $findings['long_names']['count']++;
+        $findings['long_names']['keys'][] = ['key' => $key, 'bytes' => $length];
+
+        // Only the longest few are shown.
+        if (count($findings['long_names']['keys']) > $this->finding_examples * 10) {
+            $findings['long_names']['keys'] = $this->topRows($findings['long_names']['keys'], 'bytes', $this->finding_examples);
+        }
     }
 
     /**

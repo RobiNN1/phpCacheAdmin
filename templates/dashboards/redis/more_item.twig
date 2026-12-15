@@ -1,0 +1,41 @@
+{% set name = 'more[' ~ n ~ ']' %}
+<fieldset class="p-3 mb-4 rounded border border-gray-200 dark:border-gray-700" data-more-item>
+    <div class="flex justify-between items-center mb-2">
+        <span class="text-sm font-semibold">Another item</span>
+        <button type="button" class="text-xs font-semibold text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300" data-more-remove>Remove</button>
+    </div>
+
+    {{ include('components/input.twig', {
+        id: 'more_' ~ n ~ '_score',
+        name: name ~ '[score]',
+        label: 'Zset Score',
+        type: 'number',
+        value: item.score|default(''),
+        attr: 'step="any"',
+        extra_attr: 'data-types="zset"',
+    }, with_context = false) }}
+
+    {{ include('components/input.twig', {
+        id: 'more_' ~ n ~ '_hash_key',
+        name: name ~ '[hash_key]',
+        label: 'Hash Key',
+        value: item.hash_key|default(''),
+        extra_attr: 'data-types="hash"',
+    }, with_context = false) }}
+
+    {{ include('components/input.twig', {
+        id: 'more_' ~ n ~ '_stream_id',
+        name: name ~ '[stream_id]',
+        label: 'Stream Entry ID',
+        value: item.stream_id|default('*'),
+        extra_attr: 'data-types="stream"',
+    }, with_context = false) }}
+
+    {{ include('components/textarea.twig', {
+        id: 'more_' ~ n ~ '_value',
+        name: name ~ '[value]',
+        label: 'Value',
+        value: item.value|default(''),
+        rows: 3,
+    }, with_context = false) }}
+</fieldset>

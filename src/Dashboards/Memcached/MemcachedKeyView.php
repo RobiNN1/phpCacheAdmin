@@ -65,8 +65,7 @@ trait MemcachedKeyView {
         $flags = $this->usesExtension() ? 0 : $item['flags'];
         $decompressed = MemcachedFlags::decompress($value, $flags);
 
-        $mode = Http::get('value_mode', Value::MODE_FORMATTED);
-        $mode = Value::isMode($mode) ? $mode : Value::MODE_FORMATTED;
+        $mode = Value::mode();
 
         // Raw and hex show the bytes as stored.
         [$formatted_value, $encode_fn, $is_formatted] = Value::format($mode === Value::MODE_FORMATTED ? ($decompressed ?? $value) : $value, $mode);

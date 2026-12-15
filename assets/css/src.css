@@ -175,3 +175,64 @@
 .dark #phpinfo .v i {
     color: #c2c2c2;
 }
+
+.value-base64 {
+    @apply whitespace-pre-wrap break-all;
+}
+
+.json-tree {
+    @apply font-mono text-sm;
+
+    summary {
+        @apply list-none cursor-pointer;
+    }
+
+    summary::-webkit-details-marker {
+        display: none;
+    }
+
+    summary::before {
+        content: '\25BE';
+        @apply inline-block w-4 text-gray-400 dark:text-gray-500;
+    }
+
+    details:not([open]) > summary::before {
+        content: '\25B8';
+    }
+
+    details:not([open]) > summary::after {
+        content: ' \2026 ' attr(data-close);
+    }
+
+    details:not([open]) > summary .json-tree-count {
+        @apply hidden;
+    }
+}
+
+.json-tree-items {
+    @apply ms-1.5 ps-2.5 border-l border-gray-200 dark:border-gray-700;
+}
+
+.json-tree-leaf {
+    @apply ps-4;
+}
+
+.json-tree-key {
+    @apply text-primary-700 dark:text-primary-300;
+}
+
+.json-tree-string {
+    @apply text-green-700 dark:text-green-400;
+}
+
+.json-tree-number {
+    @apply text-blue-600 dark:text-blue-400;
+}
+
+.json-tree-literal {
+    @apply text-purple-600 dark:text-purple-400;
+}
+
+.json-tree-count {
+    @apply ms-2 text-xs text-gray-400 dark:text-gray-500;
+}

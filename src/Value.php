@@ -27,12 +27,27 @@ class Value {
     public const MODE_HEX = 'hex';
 
     /**
+     * The stored bytes as Base64, to copy a binary value exactly.
+     */
+    public const MODE_BASE64 = 'base64';
+
+    /**
+     * Nodes of a JSON tree, a bigger document is only pretty printed.
+     */
+    public const TREE_LIMIT = 10_000;
+
+    /**
      * Bytes of a value the hex dump covers. It takes about four screen characters to show one byte
      */
     public const HEX_LIMIT = 65_536;
 
-    public static function isMode(string $mode): bool {
-        return in_array($mode, [self::MODE_FORMATTED, self::MODE_RAW, self::MODE_HEX], true);
+    /**
+     * The mode from the URL.
+     */
+    public static function mode(): string {
+        $mode = (string) Http::get('value_mode', self::MODE_FORMATTED);
+
+        return in_array($mode, [self::MODE_FORMATTED, self::MODE_RAW, self::MODE_HEX, self::MODE_BASE64], true) ? $mode : self::MODE_FORMATTED;
     }
 
     /**
@@ -41,9 +56,13 @@ class Value {
      * @return array<int, mixed>
      */
     public static function format(string $value, string $mode = self::MODE_FORMATTED): array {
-        // Raw and hex show the value as stored, so nothing is decoded, and there is no encoder to name.
+        // Raw, hex and Base64 show the value as stored, so nothing is decoded, and there is no encoder to name.
         if ($mode === self::MODE_HEX) {
             return ['<pre class="json-code">'.htmlspecialchars(self::hexDump($value)).'</pre>', null, false];
+        }
+
+        if ($mode === self::MODE_BASE64) {
+            return ['<pre class="json-code value-base64">'.base64_encode($value).'</pre>', null, false];
         }
 
         if ($mode === self::MODE_RAW) {
@@ -60,8 +79,8 @@ class Value {
             $value = self::formatted($value, $is_formatted);
         }
 
-        // Always pretty print the JSON because some formatters may return the value as JSON
-        $value = self::prettyPrintJson($value);
+        // Always format the JSON because some formatters may return the value as JSON, objects and arrays fold.
+        $value = self::jsonTree($value) ?? self::prettyPrintJson($value);
 
         return [$value, $encoder, $is_formatted];
     }
@@ -188,6 +207,85 @@ class Value {
         }
 
         return $plain;
+    }
+
+    /**
+     * Null when the value is not a JSON object or array, or has more than TREE_LIMIT nodes.
+     */
+    public static function jsonTree(string $value): ?string {
+        if (is_numeric($value) || !json_validate($value)) {
+            return null;
+        }
+
+        try {
+            $data = json_decode($value, false, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+
+        if (!is_array($data) && !is_object($data)) {
+            return null;
+        }
+
+        $nodes = 0;
+        $tree = self::treeNode($data, null, true, $nodes);
+
+        return $tree !== null ? '<div class="json-tree">'.$tree.'</div>' : null;
+    }
+
+    private static function treeNode(mixed $data, ?string $key, bool $last, int &$nodes): ?string {
+        if (++$nodes > self::TREE_LIMIT) {
+            return null;
+        }
+
+        $name = $key !== null ? '<span class="json-tree-key">'.htmlspecialchars(self::jsonScalar($key)).'</span>: ' : '';
+        $comma = $last ? '' : ',';
+
+        if (!is_array($data) && !is_object($data)) {
+            $class = match (true) {
+                is_string($data) => 'json-tree-string',
+                is_int($data), is_float($data) => 'json-tree-number',
+                default => 'json-tree-literal',
+            };
+
+            return '<div class="json-tree-leaf">'.$name.'<span class="'.$class.'">'.htmlspecialchars(self::jsonScalar($data)).'</span>'.$comma.'</div>';
+        }
+
+        $is_object = is_object($data);
+        $items = (array) $data;
+        $count = count($items);
+        [$open, $close] = $is_object ? ['{', '}'] : ['[', ']'];
+        $children = '';
+        $i = 0;
+
+        foreach ($items as $child_key => $child) {
+            $child = self::treeNode($child, $is_object ? (string) $child_key : null, ++$i === $count, $nodes);
+
+            if ($child === null) {
+                return null;
+            }
+
+            $children .= $child;
+        }
+
+        if ($count === 0) {
+            return '<div class="json-tree-leaf">'.$name.$open.$close.$comma.'</div>';
+        }
+
+        $keys_text = $count === 1 ? 'key' : 'keys';
+        $items_text = $count === 1 ? 'item' : 'items';
+        $hint = $count.' '.($is_object ? $keys_text : $items_text);
+
+        return '<details open><summary data-close="'.$close.$comma.'">'.$name.$open.'<span class="json-tree-count">'.$hint.'</span></summary>'.
+            '<div class="json-tree-items">'.$children.'</div><div class="json-tree-leaf">'.$close.$comma.'</div></details>';
+    }
+
+    private static function jsonScalar(mixed $value): string {
+        try {
+            return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+        } catch (JsonException) {
+            return '';
+        }
     }
 
     public static function prettyPrintJson(string $value): string {

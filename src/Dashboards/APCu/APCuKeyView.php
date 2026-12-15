@@ -52,8 +52,7 @@ trait APCuKeyView {
             }
         }
 
-        $mode = Http::get('value_mode', Value::MODE_FORMATTED);
-        $mode = Value::isMode($mode) ? $mode : Value::MODE_FORMATTED;
+        $mode = Value::mode();
 
         [$formatted_value, $encode_fn, $is_formatted] = Value::format($value, $mode);
 

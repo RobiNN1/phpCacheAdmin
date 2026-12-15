@@ -163,6 +163,10 @@ class Predis extends Client implements RedisCompatibilityInterface {
         return (int) $this->eval($script, 1, $key, ...$args);
     }
 
+    public function copyKey(string $key, string $target): bool {
+        return $this->copy($key, $target) === 1;
+    }
+
     /**
      * @param array<string, string> $messages
      */

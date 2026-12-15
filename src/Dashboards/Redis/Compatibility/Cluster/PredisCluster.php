@@ -619,12 +619,19 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
     /**
      * @throws Exception
      */
+    public function copyKey(string $key, string $target): bool {
+        return (int) $this->keyCommand('copy', $key, [$key, $target]) === 1;
+    }
+
+    /**
+     * @throws Exception
+     */
     public function renameNx(string $key, string $target): bool {
         return (int) $this->keyCommand('renamenx', $key, [$key, $target]) === 1;
     }
 
     /**
-     * For the commands Predis cannot route (JSON.*, RENAMENX), the slot is set on the command from the key.
+     * For the commands Predis cannot route (JSON.*, RENAMENX, COPY), the slot is set on the command from the key.
      *
      * @param array<int, mixed> $arguments
      *

@@ -23,6 +23,7 @@ class ReadonlyMode {
      */
     private const POST_ACTIONS = [
         'delete', 'deletesub', 'submit', 'submit_import_key', 'kill_client', 'publish', 'command', 'delete_matching', 'change_ttl',
+        'copy_key',
     ];
 
     /**

@@ -1103,6 +1103,9 @@
       outline-offset: 2px;
     }
   }
+  .filter {
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
+  }
   .transition-\[opacity\,translate\] {
     transition-property: opacity,translate;
     transition-timing-function: var(--tw-ease, cubic-bezier(0.4, 0, 0.2, 1));
@@ -2064,6 +2067,87 @@
 .dark #phpinfo .v i {
   color: #c2c2c2;
 }
+.value-base64 {
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.json-tree {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+  font-size: 0.875rem;
+  line-height: var(--tw-leading, calc(1.25 / 0.875));
+  summary {
+    cursor: pointer;
+    list-style-type: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '\25BE';
+    display: inline-block;
+    width: calc(0.25rem * 4);
+    color: oklch(70.7% 0.022 261.325);
+    &:where(.dark, .dark *) {
+      color: oklch(55.1% 0.027 264.364);
+    }
+  }
+  details:not([open]) > summary::before {
+    content: '\25B8';
+  }
+  details:not([open]) > summary::after {
+    content: ' \2026 ' attr(data-close);
+  }
+  details:not([open]) > summary .json-tree-count {
+    display: none;
+  }
+}
+.json-tree-items {
+  margin-inline-start: calc(0.25rem * 1.5);
+  border-left-style: var(--tw-border-style);
+  border-left-width: 1px;
+  border-color: oklch(92.8% 0.006 264.531);
+  padding-inline-start: calc(0.25rem * 2.5);
+  &:where(.dark, .dark *) {
+    border-color: oklch(37.3% 0.034 259.733);
+  }
+}
+.json-tree-leaf {
+  padding-inline-start: calc(0.25rem * 4);
+}
+.json-tree-key {
+  color: var(--color-primary-700);
+  &:where(.dark, .dark *) {
+    color: var(--color-primary-300);
+  }
+}
+.json-tree-string {
+  color: oklch(52.7% 0.154 150.069);
+  &:where(.dark, .dark *) {
+    color: oklch(79.2% 0.209 151.711);
+  }
+}
+.json-tree-number {
+  color: oklch(54.6% 0.245 262.881);
+  &:where(.dark, .dark *) {
+    color: oklch(70.7% 0.165 254.624);
+  }
+}
+.json-tree-literal {
+  color: oklch(55.8% 0.288 302.321);
+  &:where(.dark, .dark *) {
+    color: oklch(71.4% 0.203 305.504);
+  }
+}
+.json-tree-count {
+  margin-inline-start: calc(0.25rem * 2);
+  font-size: 0.75rem;
+  line-height: var(--tw-leading, calc(1 / 0.75));
+  color: oklch(70.7% 0.022 261.325);
+  &:where(.dark, .dark *) {
+    color: oklch(55.1% 0.027 264.364);
+  }
+}
 @property --tw-space-y-reverse {
   syntax: "*";
   inherits: false;
@@ -2186,6 +2270,59 @@
   inherits: false;
   initial-value: 0 0 #0000;
 }
+@property --tw-blur {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-brightness {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-contrast {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-grayscale {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-hue-rotate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-invert {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-opacity {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-saturate {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-sepia {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-drop-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-drop-shadow-size {
+  syntax: "*";
+  inherits: false;
+}
 @property --tw-duration {
   syntax: "*";
   inherits: false;
@@ -2269,6 +2406,19 @@
       --tw-ring-offset-width: 0px;
       --tw-ring-offset-color: #fff;
       --tw-ring-offset-shadow: 0 0 #0000;
+      --tw-blur: initial;
+      --tw-brightness: initial;
+      --tw-contrast: initial;
+      --tw-grayscale: initial;
+      --tw-hue-rotate: initial;
+      --tw-invert: initial;
+      --tw-opacity: initial;
+      --tw-saturate: initial;
+      --tw-sepia: initial;
+      --tw-drop-shadow: initial;
+      --tw-drop-shadow-color: initial;
+      --tw-drop-shadow-alpha: 100%;
+      --tw-drop-shadow-size: initial;
       --tw-duration: initial;
       --tw-ease: initial;
       --tw-content: "";

@@ -67,6 +67,11 @@ interface RedisCompatibilityInterface {
     public function listRemoveIndex(string $key, int $index, string $sha1 = ''): int;
 
     /**
+     * COPY (Redis 6.2), false when $target exists.
+     */
+    public function copyKey(string $key, string $target): bool;
+
+    /**
      * HSCAN or SSCAN in batches, field => value for a hash, members for a set.
      *
      * @return iterable<int, array<int|string, string>>

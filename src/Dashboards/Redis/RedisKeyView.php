@@ -20,6 +20,13 @@ use RobiNN\Pca\Paginator;
 use RobiNN\Pca\Value;
 
 trait RedisKeyView {
+    /**
+     * Types the add form takes several items of at once.
+     *
+     * @var array<int, string>
+     */
+    private const MULTI_ITEM_TYPES = ['list', 'set', 'zset', 'hash', 'stream'];
+
     private int $string_preview_bytes = 1_048_576;
 
     /**
@@ -40,13 +47,13 @@ trait RedisKeyView {
 
         $this->deleteSubKeyAction($type, $key);
         $this->deleteKeyAction($key);
+        $this->copyKeyAction($key);
 
         $ttl = $this->redis->ttl($key);
 
         $this->exportKeyAction($key, $ttl);
 
-        $mode = Http::get('value_mode', Value::MODE_FORMATTED);
-        $mode = Value::isMode($mode) ? $mode : Value::MODE_FORMATTED;
+        $mode = Value::mode();
 
         $subsearch = (string) Http::get('subsearch', '');
 
@@ -67,6 +74,7 @@ trait RedisKeyView {
             'add_subkey_url'  => Http::queryString([], ['form' => 'new', 'key' => $key]),
             'edit_url'        => Http::queryString([], ['form' => 'edit', 'key' => $key]),
             'view_url'        => Http::queryString([], ['view' => 'key', 'key' => $key]),
+            'copy_supported'  => $this->isCommandSupported('COPY'),
             'export_url'      => Http::queryString(['view', 'p', 'key'], ['export' => 'key']),
             'types'           => $this->typesTplOptions(),
             'subsearch_value' => $subsearch,
@@ -125,6 +133,44 @@ trait RedisKeyView {
 
         $this->redis->del($key);
         Http::redirect();
+    }
+
+    private function copyKeyAction(string $key): void {
+        if (!isset($_POST['copy_key'])) {
+            return;
+        }
+
+        if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
+            Helpers::alert('Invalid CSRF token.', 'error');
+
+            return;
+        }
+
+        $target = (string) Http::post('copy_to', '');
+
+        if ($this->copyKey($key, $target)) {
+            Http::redirect([], ['view' => 'key', 'key' => $target]);
+        }
+    }
+
+    /**
+     * COPY with its TTL, never over an existing key.
+     */
+    public function copyKey(string $key, string $target): bool {
+        if ($target === '' || $target === $key) {
+            return Helpers::formError('Enter the name of the new key.');
+        }
+
+        try {
+            if (!$this->redis->copyKey($key, $target)) {
+                return Helpers::formError(Value::existsMessage($target));
+            }
+        } catch (Exception $e) {
+            return Helpers::formError(str_contains($e->getMessage(), 'CROSSSLOT') ?
+                'In a cluster both keys have to be in the same slot, give them the same hash tag, e.g. {user:1}:name.' : $e->getMessage());
+        }
+
+        return true;
     }
 
     /**
@@ -286,7 +332,7 @@ trait RedisKeyView {
             return Helpers::formError(Value::existsMessage($key));
         }
 
-        $this->store($type, $key, $value, $old_value, [
+        $options = [
             'list_index' => $_POST['index'] ?? '',
             'zset_score' => (float) Http::post('score', '0'),
             'hash_key'   => Http::post('hash_key', ''),
@@ -294,11 +340,58 @@ trait RedisKeyView {
             'stream_id'  => Http::post('stream_id', '*'),
             'element'    => Http::post('element', ''),
             'ttl'        => Http::post('expire', 0),
-        ]);
+        ];
+
+        $items = [[$value, $old_value, $options]];
+
+        foreach (in_array($type, self::MULTI_ITEM_TYPES, true) ? $this->moreItems() : [] as $item) {
+            $items[] = [Value::converter($item['value'], Http::post('encoder', ''), 'save'), '', [
+                // An explicit index is for the first item, the others are appended.
+                'list_index' => $options['list_index'] === '-1' ? '-1' : '',
+                'zset_score' => (float) $item['score'],
+                'hash_key'   => $item['hash_key'],
+                'stream_id'  => $item['stream_id'] !== '' ? $item['stream_id'] : '*',
+            ] + $options];
+        }
+
+        // Prepended one by one, the items would end up in reverse.
+        if ($type === 'list' && $options['list_index'] === '-1') {
+            $items = array_reverse($items);
+        }
+
+        foreach ($items as [$item_value, $item_old_value, $item_options]) {
+            $this->store($type, $key, $item_value, $item_old_value, $item_options);
+        }
 
         Http::redirect([], ['view' => 'key', 'key' => $key]);
 
         return true;
+    }
+
+    /**
+     * The items added below the first one, see dashboards/redis/more_item.twig.
+     *
+     * @return array<int, array{value: string, score: string, hash_key: string, stream_id: string}>
+     */
+    private function moreItems(): array {
+        $items = [];
+
+        foreach (is_array($_POST['more'] ?? null) ? $_POST['more'] : [] as $item) {
+            if (!is_array($item) || !is_string($item['value'] ?? null)) {
+                continue;
+            }
+
+            $field = static fn (string $name, string $default): string => is_string($item[$name] ?? null) ? $item[$name] : $default;
+
+            $items[] = [
+                'value'     => $item['value'],
+                'score'     => $field('score', '0'),
+                'hash_key'  => $field('hash_key', ''),
+                'stream_id' => $field('stream_id', '*'),
+            ];
+        }
+
+        return $items;
     }
 
     /**
@@ -406,6 +499,8 @@ trait RedisKeyView {
             'encoder'            => $encoder,
             'stream_id'          => $stream_id,
             'element'            => (string) Http::get('element', Http::post('element', ''), true),
+            'multi_item_types'   => $_GET['form'] === 'edit' ? [] : self::MULTI_ITEM_TYPES,
+            'more_items'         => $refused ? $this->moreItems() : [],
         ]);
     }
 

@@ -63,7 +63,7 @@
 {% endmacro %}
 
 {% macro value_modes(current) %}
-    {% set modes = {formatted: 'Formatted', raw: 'Raw', hex: 'Hex'} %}
+    {% set modes = {formatted: 'Formatted', raw: 'Raw', hex: 'Hex', base64: 'Base64'} %}
     {% set active = current|default('formatted') %}
 
     <div class="flex overflow-hidden rounded-sm border border-gray-300 dark:border-gray-600 [&>.active]:text-gray-600 dark:[&>.active]:text-gray-300 [&>.active]:bg-gray-200 dark:[&>.active]:bg-gray-950">

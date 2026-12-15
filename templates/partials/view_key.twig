@@ -47,6 +47,23 @@
         </a>
     {% endif %}
 
+    {% if copy_supported|default(false) and not readonly %}
+        <details class="relative">
+            <summary class="inline-flex gap-1 items-center font-semibold list-none text-gray-600 cursor-pointer dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-300">
+                {{ svg('copy', 16) }} Copy
+            </summary>
+            <form method="post" action="{{ view_url|default('') }}" class="flex absolute right-0 top-full z-10 gap-2 items-center p-2 mt-1 bg-white rounded-md border border-gray-200 shadow-sm dark:bg-gray-800 dark:border-gray-700">
+                <input type="hidden" name="csrf_token" value="{{ csrf }}">
+                <input name="copy_to" value="{{ key }}" required aria-label="New key" title="Copied with its TTL, an existing key is not overwritten."
+                       class="py-1 px-2 w-56 text-sm bg-white rounded border border-gray-300 focus:outline-hidden focus:ring-3 focus:ring-primary-200 focus:border-primary-300
+                       dark:text-white dark:bg-gray-800 dark:border-gray-600 dark:focus:ring-primary-500 dark:focus:border-primary-400">
+                <button type="submit" name="copy_key" class="inline-flex gap-1 items-center text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white">
+                    {{ svg('save', 16) }} Copy
+                </button>
+            </form>
+        </details>
+    {% endif %}
+
     {% if not readonly %}
         <form method="post" action="{{ view_url|default('') }}" class="inline-flex">
             <input type="hidden" name="csrf_token" value="{{ csrf }}">

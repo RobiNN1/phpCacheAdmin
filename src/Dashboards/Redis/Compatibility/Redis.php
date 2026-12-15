@@ -205,6 +205,22 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
     }
 
     /**
+     * Raw, phpredis has copy() only since 6.0.
+     *
+     * @throws RedisException
+     */
+    public function copyKey(string $key, string $target): bool {
+        $this->clearLastError();
+        $reply = $this->rawcommand('COPY', $key, $target);
+
+        if ($reply === false && ($error = $this->getLastError()) !== null) {
+            throw new RedisException($error);
+        }
+
+        return (int) $reply === 1;
+    }
+
+    /**
      * @param array<string, string> $messages
      *
      * @throws RedisException

@@ -62,7 +62,7 @@
                 label: 'Field expiration (in seconds)',
                 type: 'number',
                 extra_attr: 'style="display: ' ~ (type == 'hash' ? 'block' : 'none') ~ ';" id="redis_hash_expire"',
-                help: 'Expiration of this field only, -1 removes it (default). Saving a field always resets it.',
+                help: 'Expiration of the field only, -1 removes it (default). Saving a field always resets it.',
                 value: hash_expire,
                 attr: 'min="-1" max="2147483647"',
             }) }}
@@ -101,6 +101,20 @@
         value: value,
     }) }}
 
+    {% if multi_item_types is not empty %}
+        <div id="more_items" data-supported="{{ multi_item_types|join(' ') }}">
+            {% for item in more_items %}
+                {{ include('dashboards/redis/more_item.twig', {n: loop.index0, item: item}, with_context = false) }}
+            {% endfor %}
+        </div>
+        <template id="more_item_template">
+            {{ include('dashboards/redis/more_item.twig', {n: '__N__', item: {}}, with_context = false) }}
+        </template>
+        <button type="button" id="more_add" class="flex gap-1 items-center mb-4 text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white">
+            {{ svg('plus', 16) }} Add another item
+        </button>
+    {% endif %}
+
     {{ include('components/button.twig', {
         text: 'Save key',
         icon: 'save',
@@ -111,7 +125,43 @@
 </form>
 
 <script nonce="{{ nonce }}">
+    const more = document.getElementById('more_items');
+    let more_count = more ? more.children.length : 0;
+
+    // Only the fields of the selected type are sent, and only for types that take several items.
+    const sync_more = type => {
+        if (!more) {
+            return;
+        }
+
+        const supported = more.dataset.supported.split(' ').includes(type);
+        more.hidden = !supported;
+        document.getElementById('more_add').hidden = !supported;
+
+        more.querySelectorAll('[data-types]').forEach(field => {
+            const shown = supported && field.dataset.types === type;
+            field.style.display = shown ? 'block' : 'none';
+            field.querySelectorAll('input').forEach(input => {
+                input.disabled = !shown;
+                input.required = shown && type !== 'stream';
+            });
+        });
+
+        more.querySelectorAll('textarea').forEach(textarea => textarea.disabled = !supported);
+    };
+
+    document.getElementById('more_add')?.addEventListener('click', () => {
+        more.insertAdjacentHTML('beforeend', document.getElementById('more_item_template').innerHTML.replaceAll('__N__', String(more_count++)));
+        sync_more(document.getElementById('rtype').value);
+        more.lastElementChild.querySelector('textarea').focus();
+    });
+
+    more?.addEventListener('click', e => e.target.closest('[data-more-remove]')?.closest('[data-more-item]').remove());
+
+    sync_more(document.getElementById('rtype').value);
+
     document.getElementById('rtype').addEventListener('change', e => {
+        sync_more(e.target.value);
         document.getElementById('redis_index').style.display = e.target.value === 'list' ? 'block' : 'none';
         document.getElementById('redis_score').style.display = e.target.value === 'zset' ? 'block' : 'none';
         document.getElementById('score').required = e.target.value === 'zset';

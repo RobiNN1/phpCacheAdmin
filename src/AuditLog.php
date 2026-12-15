@@ -27,8 +27,8 @@ class AuditLog {
      * @var array<int, string>
      */
     private const POST_ACTIONS = [
-        'submit', 'submit_import_key', 'delete', 'deletesub', 'delete_matching', 'change_ttl', 'kill_client', 'publish',
-        'command', 'warmup', 'save', 'resetlog', 'save_latency', 'reset_latency',
+        'submit', 'submit_import_key', 'delete', 'deletesub', 'delete_matching', 'change_ttl', 'copy_key', 'kill_client',
+        'publish', 'command', 'warmup', 'save', 'resetlog', 'save_latency', 'reset_latency',
     ];
 
     /**
@@ -38,7 +38,7 @@ class AuditLog {
      */
     private const FIELDS = [
         'key', 'old_key', 'hash_key', 'stream_id', 'element', 'member', 'index', 'expire', 'ttl', 'namespace', 'channel',
-        'kill_client', 'warmup_path', 'authuser',
+        'kill_client', 'warmup_path', 'authuser', 'copy_to',
     ];
 
     /**

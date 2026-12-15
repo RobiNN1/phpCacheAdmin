@@ -416,6 +416,77 @@ abstract class RedisTestCase extends TestCase {
     /**
      * @throws Exception
      */
+    public function testAddSeveralHashFieldsAtOnce(): void {
+        $this->assertTrue($this->saveData(['rtype' => 'hash', 'key' => 'pu-more-hash', 'hash_key' => 'a', 'value' => '1', 'more' => [
+            ['hash_key' => 'b', 'value' => '2'],
+            ['hash_key' => 'c', 'value' => '3'],
+        ]]));
+
+        $fields = $this->redis->hGetAll('pu-more-hash');
+        ksort($fields);
+
+        $this->assertSame(['a' => '1', 'b' => '2', 'c' => '3'], $fields);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAddSeveralListItemsKeepsTheirOrder(): void {
+        $this->saveData(['rtype' => 'list', 'key' => 'pu-more-list', 'index' => '', 'value' => 'a', 'more' => [['value' => 'b'], ['value' => 'c']]]);
+        $this->saveData(['rtype' => 'list', 'key' => 'pu-more-list', 'index' => '-1', 'value' => 'x', 'more' => [['value' => 'y'], ['value' => 'z']]]);
+
+        $this->assertSame(['x', 'y', 'z', 'a', 'b', 'c'], $this->redis->lRange('pu-more-list', 0, -1));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testAddSeveralZsetMembersWithTheirScores(): void {
+        $this->saveData(['rtype' => 'zset', 'key' => 'pu-more-zset', 'score' => '1', 'value' => 'one', 'more' => [['score' => '2', 'value' => 'two']]]);
+
+        $this->assertEquals(2.0, $this->redis->zScore('pu-more-zset', 'two'));
+        $this->assertSame(2, $this->redis->zCard('pu-more-zset'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testMoreItemsAreIgnoredForAString(): void {
+        $this->saveData(['rtype' => 'string', 'key' => 'pu-more-string', 'value' => 'first', 'more' => [['value' => 'second']]]);
+
+        $this->assertSame('first', $this->redis->get('pu-more-string'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCopyKeyWithItsTtl(): void {
+        $this->skipBelowRedis('6.2', 'COPY');
+
+        $this->redis->rPush('{pu-copy}:src', 'a', 'b');
+        $this->redis->expire('{pu-copy}:src', 100);
+
+        $this->assertTrue($this->dashboard->copyKey('{pu-copy}:src', '{pu-copy}:dst'));
+        $this->assertSame(['a', 'b'], $this->redis->lRange('{pu-copy}:dst', 0, -1));
+        $this->assertGreaterThan(0, $this->redis->ttl('{pu-copy}:dst'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCopyKeyDoesNotOverwriteAnExistingKey(): void {
+        $this->skipBelowRedis('6.2', 'COPY');
+
+        $this->redis->set('{pu-copy}:from', 'new');
+        $this->redis->set('{pu-copy}:taken', 'old');
+
+        $this->assertFalse($this->dashboard->copyKey('{pu-copy}:from', '{pu-copy}:taken'));
+        $this->assertSame('old', $this->redis->get('{pu-copy}:taken'));
+    }
+
+    /**
+     * @throws Exception
+     */
     public function testEditIsRefusedWhenTheValueChanged(): void {
         $this->redis->set('pu-edit-changed', 'opened');
         $checksum = Value::checksum('opened');
@@ -507,6 +578,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testCollectionPageOfAStreamPastTheFirstBatch(): void {
+        $this->skipBelowRedis('5.0', 'Streams');
+
         // More than one XRANGE batch.
         foreach (range(1, 1005) as $i) {
             $this->redis->streamAdd('pu-page-stream', $i.'-0', ['n' => (string) $i]);
@@ -595,13 +668,13 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testViewOfABigStringShowsOnlyTheStart(): void {
-        $this->redis->set('pu-big-string', str_repeat('a', 1_048_576).'tail');
+        $this->redis->set('pu-big-string', str_repeat('a', 1_048_576).'pu-end-of-value');
         Request::setGet('key', 'pu-big-string');
 
         $html = (string) $this->callPrivate($this->dashboard, 'viewKey');
 
         $this->assertStringContainsString('Only the first 1', $html);
-        $this->assertStringNotContainsString('tail', $html);
+        $this->assertStringNotContainsString('pu-end-of-value', $html);
     }
 
     /**

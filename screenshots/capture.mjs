@@ -20,7 +20,7 @@ const dashboards = [
     {slug: 'opcache', query: 'dashboard=opcache&pp=15'},
     {slug: 'apcu', query: 'dashboard=apcu', expect: 'test-gzencode'},
     {slug: 'realpath', query: 'dashboard=realpath&pp=15'},
-    {slug: 'server', query: 'dashboard=server', rows: false, expect: 'Loaded PHP extensions'},
+    {slug: 'server', query: 'dashboard=server', rows: false, expect: 'Loaded extensions'},
 ];
 
 const themes = ['light', 'dark'];

@@ -11,6 +11,7 @@ require __DIR__.'/_header.php';
 $comparison = [
     ['OPcache statistics & hit rates', true, true],
     ['Invalidate cached scripts', true, true],
+    ['Filter scripts (never hit, idle, memory)', true, 'Search by path'],
     ['Preloaded files overview', true, true],
     ['Treemap memory map of cached scripts', true, false],
     ['Directory warmup after deployment', true, false],

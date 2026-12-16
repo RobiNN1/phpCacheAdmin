@@ -139,15 +139,20 @@ require_once __DIR__.'/_header.php';
                             'Live metrics that keep refreshing while the dashboard is open',
                             'Health checks for memory, hit rate, evictions, clients, persistence and replication',
                             'Advanced key management with native CRUD operations',
-                            'Search inside a key &mdash; hash fields, set, list and sorted set members',
+                            'Copy a key with its TTL and add several items to a list, set, hash, sorted set or stream at once',
+                            'Search inside a key &mdash; hash fields, set, list and sorted set members &mdash; big keys are read page by page, never all at once',
                             'Per-field hash TTLs (Redis 7.4) shown and editable in the key view',
                             'Built-in command console to run Redis commands right from the browser',
-                            'Seamless data import and export functionality',
+                            'Seamless data import and export, with a summary of imported, skipped and failed keys',
                             'Supports every data type, including JSON and Vector Sets (Redis 8)',
                             'Stream consumer groups with consumers, pending entries and lag',
                             'Live command profiler powered by MONITOR',
                             'Keyspace analysis with the key size distribution tracked by Redis 8',
+                            'Hot keys by the LFU access counter (OBJECT FREQ), like redis-cli --hotkeys, also per key pattern',
+                            'Namespace view &mdash; key prefixes with their key count and memory, biggest first',
+                            'Filter keys by type, size and TTL with contains, prefix or regex search &mdash; and delete everything that matches',
                             'Latency monitor events, per-command percentiles and LATENCY / MEMORY DOCTOR advice',
+                            'Calls per command and the keyspace hit ratio, with rates since the last refresh',
                             'Interactive Slowlog inspector for performance debugging',
                             'Connected clients with idle time, memory and last command &mdash; disconnect any of them',
                             'Real-time Pub/Sub channel monitoring and message publishing',
@@ -156,6 +161,7 @@ require_once __DIR__.'/_header.php';
                             'Works with Valkey and KeyDB',
                             'Performance-optimized key retrieval using SCAN engine',
                             'Quick toggle between multiple configured instances',
+                            'Add, edit and test servers right in the UI with the optional settings modal',
                             'Instant database switching',
                         ];
 
@@ -196,14 +202,19 @@ require_once __DIR__.'/_header.php';
                             'Live metrics that keep refreshing while the dashboard is open',
                             'Direct data manipulation (Create, Read, Update, Delete)',
                             'Built-in command console to run Memcached commands right from the browser',
-                            'Reliable key export and import features',
-                            'Keyspace analysis with item size distribution (servers started with track_sizes)',
+                            'Reliable key export and import, with a summary of what was imported or skipped',
+                            'Keyspace analysis by namespace, key size, slab class and client flags',
+                            'Namespace view &mdash; key prefixes with their key count and memory, biggest first',
+                            'Filter keys that were never read, idle, without expiry or by size &mdash; and delete everything that matches',
+                            'Values compressed by the PHP memcached extension are decompressed, with their flags explained',
+                            'Health checks for hit rate, items evicted before being read and the connection limit',
                             'Watcher streaming reads, writes, evictions and deletions as they happen',
-                            'Open connections with their state and idle time',
+                            'Open connections with their state and idle time, grouped by state and client host',
                             'Detailed breakdown of Slabs and Items distribution',
-                            'Real-time traffic and command execution statistics',
+                            'Requests per second of each command, right now and on average',
                             'In-depth request distribution profiling',
                             'Effortless navigation across multiple Memcached nodes',
+                            'Add, edit and test servers right in the UI with the optional settings modal',
                         ];
 
                         foreach ($features as $feature) {
@@ -243,6 +254,7 @@ require_once __DIR__.'/_header.php';
                                 'Interactive memory map of cached scripts, sized by RAM usage',
                                 'Examine individually compiled PHP scripts',
                                 'Force-invalidate specific files on demand',
+                                'Filter scripts that were never hit, idle or by memory and invalidate all matches',
                                 'Preloaded files kept in memory for the life of the server',
                                 'Directory warmup right after a deployment',
                                 'Compiler optimization suggestions',
@@ -280,6 +292,8 @@ require_once __DIR__.'/_header.php';
                                 'Cache analysis and health checks',
                                 'Memory map of every shared segment, block by block',
                                 'Namespace and expiry breakdown of cached entries',
+                                'Namespace view with key count and memory per prefix',
+                                'Filter entries that were never read, idle, expiring or by size',
                                 'Backup cache entries',
                                 'Memory fragmentation diagnostics',
                                 'Read-only monitoring of other servers',
@@ -312,7 +326,7 @@ require_once __DIR__.'/_header.php';
                                 'Audit resolved absolute paths',
                                 'Manual cache invalidation',
                                 'Symlink resolution viewer',
-                                'Directory and file type indicators',
+                                'Directory and file type indicators, with a filter for each',
                                 'Health checks for cache size, expired entries and TTL',
                                 'Warns when open_basedir turns the cache off entirely',
                                 'Read-only monitoring of other servers',
@@ -386,6 +400,8 @@ require_once __DIR__.'/_header.php';
                                 <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">config.dist.php</code> to
                                 <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">config.php</code>, or configure it with environment variables or a
                                 <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">.env</code> file.
+                                With <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">'settings' =&gt; true</code>
+                                you can add servers and change options right in the browser.
                             </p>
                         </div>
                     </div>
@@ -491,12 +507,31 @@ require_once __DIR__.'/_header.php';
                 ],
                 [
                     'Can I manage multiple servers simultaneously?',
-                    'Yes, you can configure an unlimited number of Redis and Memcached instances in your configuration file and switch between them directly from the navigation bar.',
+                    'Yes, you can configure an unlimited number of Redis and Memcached instances in your configuration file and switch between them directly from the navigation bar. OPCache, APCu and the Realpath cache of other PHP servers can be monitored too, see below. To tell them apart, give a server a
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">color</code> (e.g. red for production) and make just that one read-only with its own
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">readonly</code> option.',
+                ],
+                [
+                    'Can I add servers without editing config.php?',
+                    'Yes. Set
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">\'settings\' =&gt; true</code> (or
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">PCA_SETTINGS=true</code>) and a settings button opens a modal where you can add, edit and remove Redis, Memcached and remote servers, test the connection before saving, and change options such as read-only mode, the timezone, refresh intervals, SCAN limits, blocked console commands or the tab each dashboard opens on. Changes are saved to
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">tmp/settings.php</code> (configurable with
+                    <code>settingsfile</code>) and loaded over config.php, while environment variables still win. Passwords are never sent back to the browser, and with authentication enabled only logged-in users can save.',
+                ],
+                [
+                    'Can I monitor OPCache and APCu on other servers?',
+                    'Yes. OPCache, APCu and the Realpath cache live in the memory of PHP, so phpCacheAdmin reads them through a small
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">pca-remote.php</code> file copied to the other server and protected by a token of at least 32 characters. Add the server to
+                    <code>remoteservers</code> in your config (or in the settings modal) and it appears in the server selector of those dashboards. Remote servers are read-only &mdash; pca-remote.php never changes anything and never sends cached values, only statistics and key names. See the
+                    <a href="https://github.com/RobiNN1/phpCacheAdmin?tab=readme-ov-file#remote-servers" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-700 dark:text-blue-400 hover:underline">remote servers documentation</a>.',
                 ],
                 [
                     'Is it safe to use in a production environment?',
                     'Yes, but a proper setup is required. It ships with built-in authentication &mdash; define one or more users in the
-                    <code>authusers</code> option (username =&gt; password) in your config to enable a login screen. Alternatively, secure the dashboard behind your own security layer (such as a reverse proxy or an authenticated route). Additionally, it supports Redis ACL, a read-only mode and configurable SCAN limits to prevent blocking the main Redis thread on large databases.',
+                    <code>authusers</code> option (username =&gt; password) in your config to enable a login screen &mdash; until a user exists, a notice on the dashboard lets you create the first one right away. Alternatively, secure the dashboard behind your own security layer (such as a reverse proxy or an authenticated route). When running it locally without a login, set
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">\'allowedhosts\' =&gt; [\'127.0.0.1\', \'localhost\']</code> to refuse requests for any other host, which protects against DNS rebinding. Set the
+                    <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">auditlog</code> option to a file outside the web root to log every change &mdash; deletes, edits, imports, flushes, console commands and settings &mdash; with the user and IP, never the values. Deleting all keys asks you to type the server name first. Additionally, it supports Redis ACL, a read-only mode for all or only some servers and configurable SCAN limits to prevent blocking the main Redis thread on large databases.',
                 ],
                 [
                     'Can I collect metrics in the background?',

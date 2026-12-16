@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   screenshots:
-    if: github.event_name != 'push' || contains(join(github.event.commits.*.message), '[screenshot]')
+    if: github.event_name != 'push' || contains(join(github.event.commits.*.message, ' '), '[screenshot]')
     runs-on: ubuntu-latest
     outputs:
       committed: ${{ steps.commit.outputs.committed }}
@@ -39,10 +39,10 @@ jobs:
 
     steps:
       - name: Checkout site
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Checkout phpCacheAdmin
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.app_ref || 'master' }}
           path: screenshots/.app

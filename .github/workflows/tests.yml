@@ -73,7 +73,7 @@ jobs:
 
       - name: Start Redis Cluster
         run: |
-          REJSON=$(find /usr/local/lib/redis /usr/lib /opt -name rejson.so 2>/dev/null | head -1)
+          REJSON=$(find /usr/local/lib/redis -name rejson.so 2>/dev/null | head -1)
           sudo sysctl -w vm.overcommit_memory=1 >/dev/null
           BASE_PORT=7000
           NODE_COUNT=3
@@ -143,7 +143,7 @@ jobs:
 
       - name: Start Redis with Sentinel
         run: |
-          REJSON=$(find /usr/local/lib/redis /usr/lib /opt -name rejson.so 2>/dev/null | head -1)
+          REJSON=$(find /usr/local/lib/redis -name rejson.so 2>/dev/null | head -1)
           sudo sysctl -w vm.overcommit_memory=1 >/dev/null
           MASTER_PORT=7010
           REPLICA_COUNT=2

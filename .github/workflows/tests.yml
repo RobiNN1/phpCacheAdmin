@@ -62,17 +62,29 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Install Redis for Cluster
+      - name: Cache Redis binaries
+        id: cache-redis-bin
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/bin/redis-server
+            /usr/local/bin/redis-cli
+            /usr/local/lib/redis
+          key: redis-8.8-binaries-${{ runner.os }}
+
+      - name: Extract Redis binaries (if not cached)
+        if: steps.cache-redis-bin.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
-          echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
-          sudo apt-get update
-          sudo apt-get install -y redis
+          docker create --name redis-extract redis:8.8
+          sudo docker cp redis-extract:/usr/local/bin/redis-server /usr/local/bin/redis-server
+          sudo docker cp redis-extract:/usr/local/bin/redis-cli /usr/local/bin/redis-cli
+          sudo mkdir -p /usr/local/lib/redis
+          sudo docker cp redis-extract:/usr/local/lib/redis/modules /usr/local/lib/redis/ 2>/dev/null || true
+          docker rm redis-extract
 
       - name: Start Redis Cluster
         run: |
-          REJSON=$(dpkg -S rejson.so 2>/dev/null | awk -F': ' '/rejson\.so$/ {print $2; exit}')
-          [ -n "$REJSON" ] || REJSON=$(find /usr/lib /opt -name rejson.so 2>/dev/null | head -1)
+          REJSON=$(find /usr/local/lib/redis /usr/lib /opt -name rejson.so 2>/dev/null | head -1)
           sudo sysctl -w vm.overcommit_memory=1 >/dev/null
           BASE_PORT=7000
           NODE_COUNT=3
@@ -131,17 +143,29 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Install Redis for Sentinel
+      - name: Cache Redis binaries
+        id: cache-redis-bin
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/bin/redis-server
+            /usr/local/bin/redis-cli
+            /usr/local/lib/redis
+          key: redis-8.8-binaries-${{ runner.os }}
+
+      - name: Extract Redis binaries (if not cached)
+        if: steps.cache-redis-bin.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
-          echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
-          sudo apt-get update
-          sudo apt-get install -y redis
+          docker create --name redis-extract redis:8.8
+          sudo docker cp redis-extract:/usr/local/bin/redis-server /usr/local/bin/redis-server
+          sudo docker cp redis-extract:/usr/local/bin/redis-cli /usr/local/bin/redis-cli
+          sudo mkdir -p /usr/local/lib/redis
+          sudo docker cp redis-extract:/usr/local/lib/redis/modules /usr/local/lib/redis/ 2>/dev/null || true
+          docker rm redis-extract
 
       - name: Start Redis with Sentinel
         run: |
-          REJSON=$(dpkg -S rejson.so 2>/dev/null | awk -F': ' '/rejson\.so$/ {print $2; exit}')
-          [ -n "$REJSON" ] || REJSON=$(find /usr/lib /opt -name rejson.so 2>/dev/null | head -1)
+          REJSON=$(find /usr/local/lib/redis /usr/lib /opt -name rejson.so 2>/dev/null | head -1)
           sudo sysctl -w vm.overcommit_memory=1 >/dev/null
           MASTER_PORT=7010
           REPLICA_COUNT=2

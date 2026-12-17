@@ -64,7 +64,7 @@ jobs:
 
       - name: Cache Redis binaries
         id: cache-redis-bin
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             /usr/local/bin/redis-server

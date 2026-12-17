@@ -17,7 +17,7 @@ jobs:
         ports:
           - 11211:11211
       redis:
-        image: redis:8.8
+        image: redis:latest
         ports:
           - 6379:6379
 
@@ -62,30 +62,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Cache Redis binaries
-        id: cache-redis-bin
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/redis-8.8
-          key: redis-8.8-binaries-${{ runner.os }}-v2
-
-      - name: Extract Redis binaries (if not cached)
-        if: steps.cache-redis-bin.outputs.cache-hit != 'true'
+      - name: Extract latest Redis binaries
         run: |
-          mkdir -p ~/.cache/redis-8.8/modules
-          docker create --name redis-extract redis:8.8
-          docker cp redis-extract:/usr/local/bin/redis-server ~/.cache/redis-8.8/redis-server
-          docker cp redis-extract:/usr/local/bin/redis-cli ~/.cache/redis-8.8/redis-cli
-          docker cp redis-extract:/usr/local/lib/redis/modules/. ~/.cache/redis-8.8/modules/ 2>/dev/null || true
-          docker rm redis-extract
-          sudo chown -R $(whoami):$(whoami) ~/.cache/redis-8.8
-
-      - name: Install cached Redis binaries
-        run: |
-          sudo cp ~/.cache/redis-8.8/redis-server /usr/local/bin/
-          sudo cp ~/.cache/redis-8.8/redis-cli /usr/local/bin/
+          docker create --name redis-extract redis:latest
+          sudo docker cp redis-extract:/usr/local/bin/redis-server /usr/local/bin/redis-server
+          sudo docker cp redis-extract:/usr/local/bin/redis-cli /usr/local/bin/redis-cli
           sudo mkdir -p /usr/local/lib/redis/modules
-          sudo cp -r ~/.cache/redis-8.8/modules/* /usr/local/lib/redis/modules/ 2>/dev/null || true
+          sudo docker cp redis-extract:/usr/local/lib/redis/modules/. /usr/local/lib/redis/modules/ 2>/dev/null || true
+          docker rm redis-extract
 
       - name: Start Redis Cluster
         run: |
@@ -113,7 +97,7 @@ jobs:
           EOF
               redis-server ./redis-cluster/node-$port/redis.conf
           done
-          sleep 3
+          sleep 1
           echo "yes" | redis-cli --cluster create $node_addresses --cluster-replicas 0
           echo "Redis cluster is up and running."
 
@@ -148,30 +132,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Cache Redis binaries
-        id: cache-redis-bin
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/redis-8.8
-          key: redis-8.8-binaries-${{ runner.os }}-v2
-
-      - name: Extract Redis binaries (if not cached)
-        if: steps.cache-redis-bin.outputs.cache-hit != 'true'
+      - name: Extract latest Redis binaries
         run: |
-          mkdir -p ~/.cache/redis-8.8/modules
-          docker create --name redis-extract redis:8.8
-          docker cp redis-extract:/usr/local/bin/redis-server ~/.cache/redis-8.8/redis-server
-          docker cp redis-extract:/usr/local/bin/redis-cli ~/.cache/redis-8.8/redis-cli
-          docker cp redis-extract:/usr/local/lib/redis/modules/. ~/.cache/redis-8.8/modules/ 2>/dev/null || true
-          docker rm redis-extract
-          sudo chown -R $(whoami):$(whoami) ~/.cache/redis-8.8
-
-      - name: Install cached Redis binaries
-        run: |
-          sudo cp ~/.cache/redis-8.8/redis-server /usr/local/bin/
-          sudo cp ~/.cache/redis-8.8/redis-cli /usr/local/bin/
+          docker create --name redis-extract redis:latest
+          sudo docker cp redis-extract:/usr/local/bin/redis-server /usr/local/bin/redis-server
+          sudo docker cp redis-extract:/usr/local/bin/redis-cli /usr/local/bin/redis-cli
           sudo mkdir -p /usr/local/lib/redis/modules
-          sudo cp -r ~/.cache/redis-8.8/modules/* /usr/local/lib/redis/modules/ 2>/dev/null || true
+          sudo docker cp redis-extract:/usr/local/lib/redis/modules/. /usr/local/lib/redis/modules/ 2>/dev/null || true
+          docker rm redis-extract
 
       - name: Start Redis with Sentinel
         run: |
@@ -193,7 +161,7 @@ jobs:
           EOF
               redis-server ./redis-sentinel/node-$port/redis.conf
           done
-          sleep 2
+          sleep 1
           for i in 0 1 2; do
               port=$((26379 + i))
               mkdir -p ./redis-sentinel/sentinel-$port
@@ -208,13 +176,13 @@ jobs:
           EOF
               redis-server ./redis-sentinel/sentinel-$port/sentinel.conf --sentinel
           done
-          for i in $(seq 1 30); do
+          for i in $(seq 1 150); do
               master=$(redis-cli -p 26379 sentinel get-master-addr-by-name mymaster 2>/dev/null | paste -sd: -)
               if [ -n "$master" ]; then
-                  echo "Redis Sentinel is up, master is $master."
+                  echo "Redis Sentinel is up, master is $master (attempt $i)."
                   exit 0
               fi
-              sleep 1
+              sleep 0.2
           done
           echo "Sentinels did not report a master." >&2
           exit 1

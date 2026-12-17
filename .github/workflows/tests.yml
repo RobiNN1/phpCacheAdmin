@@ -66,21 +66,26 @@ jobs:
         id: cache-redis-bin
         uses: actions/cache@v6
         with:
-          path: |
-            /usr/local/bin/redis-server
-            /usr/local/bin/redis-cli
-            /usr/local/lib/redis
-          key: redis-8.8-binaries-${{ runner.os }}
+          path: ~/.cache/redis-8.8
+          key: redis-8.8-binaries-${{ runner.os }}-v2
 
       - name: Extract Redis binaries (if not cached)
         if: steps.cache-redis-bin.outputs.cache-hit != 'true'
         run: |
+          mkdir -p ~/.cache/redis-8.8/modules
           docker create --name redis-extract redis:8.8
-          sudo docker cp redis-extract:/usr/local/bin/redis-server /usr/local/bin/redis-server
-          sudo docker cp redis-extract:/usr/local/bin/redis-cli /usr/local/bin/redis-cli
-          sudo mkdir -p /usr/local/lib/redis
-          sudo docker cp redis-extract:/usr/local/lib/redis/modules /usr/local/lib/redis/ 2>/dev/null || true
+          docker cp redis-extract:/usr/local/bin/redis-server ~/.cache/redis-8.8/redis-server
+          docker cp redis-extract:/usr/local/bin/redis-cli ~/.cache/redis-8.8/redis-cli
+          docker cp redis-extract:/usr/local/lib/redis/modules/. ~/.cache/redis-8.8/modules/ 2>/dev/null || true
           docker rm redis-extract
+          sudo chown -R $(whoami):$(whoami) ~/.cache/redis-8.8
+
+      - name: Install cached Redis binaries
+        run: |
+          sudo cp ~/.cache/redis-8.8/redis-server /usr/local/bin/
+          sudo cp ~/.cache/redis-8.8/redis-cli /usr/local/bin/
+          sudo mkdir -p /usr/local/lib/redis/modules
+          sudo cp -r ~/.cache/redis-8.8/modules/* /usr/local/lib/redis/modules/ 2>/dev/null || true
 
       - name: Start Redis Cluster
         run: |
@@ -145,23 +150,28 @@ jobs:
 
       - name: Cache Redis binaries
         id: cache-redis-bin
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
-          path: |
-            /usr/local/bin/redis-server
-            /usr/local/bin/redis-cli
-            /usr/local/lib/redis
-          key: redis-8.8-binaries-${{ runner.os }}
+          path: ~/.cache/redis-8.8
+          key: redis-8.8-binaries-${{ runner.os }}-v2
 
       - name: Extract Redis binaries (if not cached)
         if: steps.cache-redis-bin.outputs.cache-hit != 'true'
         run: |
+          mkdir -p ~/.cache/redis-8.8/modules
           docker create --name redis-extract redis:8.8
-          sudo docker cp redis-extract:/usr/local/bin/redis-server /usr/local/bin/redis-server
-          sudo docker cp redis-extract:/usr/local/bin/redis-cli /usr/local/bin/redis-cli
-          sudo mkdir -p /usr/local/lib/redis
-          sudo docker cp redis-extract:/usr/local/lib/redis/modules /usr/local/lib/redis/ 2>/dev/null || true
+          docker cp redis-extract:/usr/local/bin/redis-server ~/.cache/redis-8.8/redis-server
+          docker cp redis-extract:/usr/local/bin/redis-cli ~/.cache/redis-8.8/redis-cli
+          docker cp redis-extract:/usr/local/lib/redis/modules/. ~/.cache/redis-8.8/modules/ 2>/dev/null || true
           docker rm redis-extract
+          sudo chown -R $(whoami):$(whoami) ~/.cache/redis-8.8
+
+      - name: Install cached Redis binaries
+        run: |
+          sudo cp ~/.cache/redis-8.8/redis-server /usr/local/bin/
+          sudo cp ~/.cache/redis-8.8/redis-cli /usr/local/bin/
+          sudo mkdir -p /usr/local/lib/redis/modules
+          sudo cp -r ~/.cache/redis-8.8/modules/* /usr/local/lib/redis/modules/ 2>/dev/null || true
 
       - name: Start Redis with Sentinel
         run: |

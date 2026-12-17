@@ -29,6 +29,7 @@ return [
         'pubsubwindow' => 5, // In seconds, how long one Pub/Sub monitor request captures messages (1-10) - default 5
         'scanthreshold' => 100_000, // Use SCAN automatically instead of KEYS when the database has more keys than this, 1000 keys are retrieved - default 100_000
         //'scansize' => 1000, // Always use SCAN and retrieve at most this many keys, regardless of 'scanthreshold' (optional).
+        'maxsample' => 500_000, // The largest sample size the Analysis and Hot keys tabs accept - default 500_000
     ],
     'redis' => [
         [

@@ -3225,6 +3225,34 @@ abstract class RedisTestCase extends TestCase {
     /**
      * @throws Exception
      */
+    public function testSampleSizeDefaultLimit(): void {
+        Request::get(['db' => 10, 'sample' => '2000000']);
+
+        $this->assertSame(500_000, $this->callPrivate($this->dashboard, 'sampleForm')['sample_size']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testSampleSizeConfiguredLimit(): void {
+        putenv('PCA_REDISOPTIONS_MAXSAMPLE=1000000');
+        Config::reset();
+
+        try {
+            Request::get(['db' => 10, 'sample' => '900000']);
+            $this->assertSame(900_000, $this->callPrivate($this->dashboard, 'sampleForm')['sample_size']);
+
+            Request::setGet('sample', '2000000');
+            $this->assertSame(1_000_000, $this->callPrivate($this->dashboard, 'sampleForm')['sample_size']);
+        } finally {
+            putenv('PCA_REDISOPTIONS_MAXSAMPLE');
+            Config::reset();
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
     public function testHotKeysTab(): void {
         for ($i = 0; $i < 10; $i++) {
             $this->redis->set('pu-hot:item:'.$i, 'x');

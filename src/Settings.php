@@ -50,6 +50,7 @@ class Settings {
             'client'          => ['type' => 'select', 'label' => 'Client', 'default' => '', 'options' => ['' => 'Automatic', 'redis' => 'phpredis', 'predis' => 'Predis']],
             'scanthreshold'   => ['type' => 'int', 'label' => 'SCAN threshold', 'default' => 100_000, 'min' => 0, 'help' => 'Use SCAN instead of KEYS when a database has more keys than this.'],
             'scansize'        => ['type' => 'int', 'label' => 'SCAN size', 'default' => null, 'min' => 1, 'placeholder' => 'Off', 'help' => 'Always use SCAN and list at most this many keys.'],
+            'maxsample'       => ['type' => 'int', 'label' => 'Max sample size', 'default' => 500_000, 'min' => 100, 'help' => 'The most keys the Analysis and Hot keys tabs scan.'],
             'pubsubrefresh'   => ['type' => 'int', 'label' => 'Pub/Sub channels refresh (s)', 'default' => 5, 'min' => 1, 'max' => 3600],
             'pubsubwindow'    => ['type' => 'int', 'label' => 'Pub/Sub capture window (s)', 'default' => 5, 'min' => 1, 'max' => 10],
             'blockedcommands' => ['type' => 'list', 'label' => 'Blocked console commands', 'default' => [], 'help' => 'One command per line, e.g. CONFIG SET.'],

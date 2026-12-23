@@ -9,11 +9,23 @@ declare(strict_types=1);
 namespace Tests\Dashboards\Server;
 
 use ReflectionException;
+use RobiNN\Pca\Config;
 use RobiNN\Pca\Dashboards\Server\ServerDashboard;
 use RobiNN\Pca\Template;
 use Tests\TestCase;
 
 final class ServerTest extends TestCase {
+    private string $tmpdir = '';
+
+    protected function tearDown(): void {
+        if ($this->tmpdir !== '') {
+            array_map(unlink(...), [$this->tmpdir.'/.htaccess', ...glob($this->tmpdir.'/*') ?: []]);
+            rmdir($this->tmpdir);
+            putenv('PCA_TMPDIR');
+            Config::reset();
+        }
+    }
+
     public function testDashboard(): void {
         $html = (new ServerDashboard(new Template()))->dashboard();
 
@@ -31,5 +43,23 @@ final class ServerTest extends TestCase {
         $this->assertSame('RAM', $tile['label']);
         $this->assertEqualsWithDelta(37.5, $tile['percent'], 0.001);
         $this->assertStringContainsString('free', (string) $tile['note']);
+    }
+
+    /**
+     * @throws ReflectionException
+     */
+    public function testDamagedStatsCacheIsReplaced(): void {
+        $this->tmpdir = sys_get_temp_dir().'/pu-server-'.uniqid('', true);
+        mkdir($this->tmpdir);
+        putenv('PCA_TMPDIR='.$this->tmpdir);
+        Config::reset();
+
+        $dashboard = new ServerDashboard(new Template());
+        $this->callPrivate($dashboard, 'cachedStats');
+        $file = (string) (glob($this->tmpdir.'/pca_server_resources_*.json')[0] ?? '');
+        file_put_contents($file, '{"broken');
+
+        $this->assertArrayHasKey('disk', $this->callPrivate($dashboard, 'cachedStats'));
+        $this->assertJson((string) file_get_contents($file));
     }
 }

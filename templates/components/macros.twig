@@ -24,7 +24,7 @@
     </div>
 {% endmacro %}
 
-{% macro checkbox(class, disabled, id, label = null, checked = false) %}
+{% macro checkbox(class, disabled = false, id = null, label = null, checked = false) %}
     {% set aria_label = label ?: ('check-all' in class ? 'Select all keys' : 'Select key') %}
     <input type="checkbox"{{ id ? ' id="%s" name="%s"'|format(id, id)|raw : '' }}{{ checked ? ' checked' : '' }}
            class="checkbox text-primary-500 -mt-1.5 h-4 w-4 select-none appearance-none rounded border border-gray-300 bg-white align-middle

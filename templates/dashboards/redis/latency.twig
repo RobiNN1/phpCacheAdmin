@@ -2,22 +2,24 @@
     <form method="post" class="flex flex-wrap gap-3 items-end py-4 px-4 w-full md:items-center">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
-        {{ include('components/input.twig', {
-            id: 'latency_threshold',
-            label: 'Monitor events slower than (ms)',
-            value: latency.threshold,
-            inline_input: true,
-            wrapper_class: 'flex flex-col gap-1 md:flex-row md:items-center md:gap-2',
-            input_class: 'w-24',
-        }) }}
+        {% if latency.has_config %}
+            {{ include('components/input.twig', {
+                id: 'latency_threshold',
+                label: 'Monitor events slower than (ms)',
+                value: latency.threshold,
+                inline_input: true,
+                wrapper_class: 'flex flex-col gap-1 md:flex-row md:items-center md:gap-2',
+                input_class: 'w-24',
+            }) }}
 
-        {{ include('components/button.twig', {
-            id: 'save_latency',
-            text: 'Save',
-            color: 'green',
-            submit: true,
-            class: 'md:order-3',
-        }) }}
+            {{ include('components/button.twig', {
+                id: 'save_latency',
+                text: 'Save',
+                color: 'green',
+                submit: true,
+                class: 'md:order-3',
+            }) }}
+        {% endif %}
 
         {{ include('components/button.twig', {
             id: 'reset_latency',
@@ -28,12 +30,16 @@
         }) }}
 
         <p class="order-last w-full text-xs text-gray-600 dark:text-gray-300 md:order-4 md:w-auto md:flex-1">
-            This will change the <code>latency-monitor-threshold</code> config value.
-            {% if latency.threshold == 0 %}
-                It is 0, so the latency monitor is off, and no events are recorded. Set it to the number of milliseconds
-                you consider slow (100 is a common start), and the server will remember every operation above it.
+            {% if latency.has_config %}
+                This will change the <code>latency-monitor-threshold</code> config value.
+                {% if latency.threshold == 0 %}
+                    It is 0, so the latency monitor is off, and no events are recorded. Set it to the number of milliseconds
+                    you consider slow (100 is a common start), and the server will remember every operation above it.
+                {% else %}
+                    Reset only discards the recorded events, no data is touched.
+                {% endif %}
             {% else %}
-                Reset only discards the recorded events, no data is touched.
+                The CONFIG command is disabled on your server, so the threshold cannot be read or changed.
             {% endif %}
         </p>
     </form>

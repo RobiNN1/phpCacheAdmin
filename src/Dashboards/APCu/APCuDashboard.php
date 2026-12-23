@@ -24,11 +24,18 @@ class APCuDashboard implements DashboardInterface {
     use RemoteServersTrait;
 
     public function __construct(private readonly Template $template) {
-        $this->initServers(extension_loaded('apcu'));
+        $this->initServers(self::isEnabled());
+    }
+
+    /**
+     * The extension can be loaded but turned off (apc.enabled), then its functions return only false.
+     */
+    private static function isEnabled(): bool {
+        return extension_loaded('apcu') && apcu_enabled();
     }
 
     public static function check(): bool {
-        return extension_loaded('apcu') || self::remoteServers() !== [];
+        return self::isEnabled() || self::remoteServers() !== [];
     }
 
     /**

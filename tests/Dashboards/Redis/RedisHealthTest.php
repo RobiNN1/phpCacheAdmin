@@ -338,4 +338,18 @@ final class RedisHealthTest extends TestCase {
         $this->assertSame('info', $replication['status']);
         $this->assertSame('Nodes report different roles: master, slave', $replication['detail']);
     }
+
+    public function testMemoryCheckUsesTheFullestNodeOfACluster(): void {
+        $memory = $this->checks(['memory' => ['used_memory' => [10, 95], 'maxmemory' => [100, 100]]])['Memory usage'];
+
+        $this->assertSame('critical', $memory['status']);
+        $this->assertStringContainsString('on the fullest node', (string) $memory['detail']);
+    }
+
+    public function testClientsCheckUsesTheFullestNodeOfACluster(): void {
+        $clients = $this->checks(['clients' => ['connected_clients' => [5, 99], 'maxclients' => 100]])['Clients'];
+
+        $this->assertSame('critical', $clients['status']);
+        $this->assertStringContainsString('on the fullest node', (string) $clients['detail']);
+    }
 }

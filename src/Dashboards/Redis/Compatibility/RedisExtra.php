@@ -80,6 +80,25 @@ trait RedisExtra {
         return [$script, [(string) $index, $sha1, uniqid("\0pca-removed:", true)]];
     }
 
+    /**
+     * Key => payload, a removed key has no reply.
+     *
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, string>
+     */
+    protected function dumpResults(array $keys, mixed $replies): array {
+        $dumps = [];
+
+        foreach (array_values($keys) as $i => $key) {
+            if (is_array($replies) && is_string($replies[$i] ?? null)) {
+                $dumps[$key] = $replies[$i];
+            }
+        }
+
+        return $dumps;
+    }
+
     protected function memoryUsageScript(): string {
         static $script = null;
 
@@ -444,16 +463,17 @@ trait RedisExtra {
      * @param list<string>|null $combine
      */
     public function combineValues(string $key, array $values, ?array $combine): mixed {
+        $numeric = array_filter($values, is_numeric(...));
+
+        // Before the identical values collapse, e.g. every node has the same maxmemory.
+        if ($combine && in_array($key, $combine, true) && count($numeric) === count($values)) {
+            return array_sum($values);
+        }
+
         $unique = array_unique($values);
 
         if (count($unique) === 1) {
             return $unique[0];
-        }
-
-        $numeric = array_filter($values, is_numeric(...));
-
-        if ($combine && in_array($key, $combine, true) && count($numeric) === count($values)) {
-            return array_sum($values);
         }
 
         if ($key === 'mem_fragmentation_ratio' && count($numeric) === count($values)) {

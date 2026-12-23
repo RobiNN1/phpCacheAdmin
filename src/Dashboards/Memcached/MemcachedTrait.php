@@ -167,7 +167,7 @@ trait MemcachedTrait {
         if (isset($_POST['submit_import_key'])) {
             if (Csrf::validateToken(Http::post('csrf_token', ''))) {
                 Helpers::import(
-                    fn (string $key): bool => $this->memcached->exists($key),
+                    fn (string $key): bool => $this->memcached->exists(urldecode($key)), // exported as in the metadump
                     fn (string $key, string $value, int $ttl, array $data = []): bool => $this->memcached->set(
                         urldecode($key),
                         base64_decode($value),
@@ -208,19 +208,7 @@ trait MemcachedTrait {
         }
 
         if (isset($_GET['export_btn'])) {
-            $now = $this->memcached->serverTime();
-            $keys_to_export = [];
-
-            foreach ($raw_key_lines as $line) {
-                $key_data = $this->memcached->parseLine($line);
-
-                if (isset($key_data['key'])) {
-                    $exp = (int) ($key_data['exp'] ?? -1);
-                    $keys_to_export[] = ['key' => $key_data['key'], 'ttl' => $exp === -1 ? -1 : max(1, $exp - $now)];
-                }
-            }
-
-            Helpers::export($keys_to_export, 'memcached_backup', fn (string $key): ?array => $this->exportValue(urldecode($key)));
+            Helpers::export($this->keysToExport($raw_key_lines), 'memcached_backup', fn (string $key, array $item): array => $this->exportFields($item['item']));
         }
 
         $field = static function (string $line, string $name): string {
@@ -258,14 +246,57 @@ trait MemcachedTrait {
      *
      * @throws MemcachedException
      */
-    private function exportValue(string $key): ?array {
+    public function exportValue(string $key): ?array {
         $item = $this->memcached->getItem($key);
 
-        if ($item === null) {
-            return null;
-        }
+        return $item !== null ? $this->exportFields($item) : null;
+    }
 
+    /**
+     * @param array<string, mixed> $item From PHPMem::getItem().
+     *
+     * @return array<string, mixed>
+     */
+    private function exportFields(array $item): array {
         return ['value' => base64_encode($item['value'])] + ($item['flags'] !== 0 && !$this->usesExtension() ? ['flags' => $item['flags']] : []);
+    }
+
+    /**
+     * With their TTL and item, read in batches.
+     *
+     * @param array<int, string> $lines
+     *
+     * @return iterable<int, array<string, mixed>>
+     *
+     * @throws MemcachedException
+     */
+    private function keysToExport(array $lines): iterable {
+        $now = $this->memcached->serverTime();
+
+        $keys = (function () use ($lines, $now): iterable {
+            foreach ($lines as $line) {
+                $key_data = $this->memcached->parseLine($line);
+
+                if (isset($key_data['key'])) {
+                    $exp = (int) ($key_data['exp'] ?? -1);
+
+                    yield [
+                        'key'  => $key_data['key'],
+                        'info' => ['bytes_size' => (int) ($key_data['size'] ?? 0), 'ttl' => $exp === -1 ? -1 : max(1, $exp - $now)],
+                    ];
+                }
+            }
+        })();
+
+        foreach (Helpers::exportBatches($keys) as $batch) {
+            $items = $this->memcached->getItems(array_map(static fn (array $key): string => urldecode((string) $key['key']), $batch));
+
+            foreach ($batch as $key) {
+                if (isset($items[urldecode((string) $key['key'])])) {
+                    yield ['item' => $items[urldecode((string) $key['key'])]] + $key;
+                }
+            }
+        }
     }
 
     /**

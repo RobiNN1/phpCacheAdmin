@@ -1683,4 +1683,29 @@ final class MemcachedTest extends TestCase {
         $this->assertSame('::1', $this->callPrivate($this->dashboard, 'connectionHost', ['addr' => 'tcp6:[::1]:51234']));
         $this->assertSame('unix:/tmp/m.sock', $this->callPrivate($this->dashboard, 'connectionHost', ['addr' => 'unix:/tmp/m.sock']));
     }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testGetItemsSkipsMissingKeys(): void {
+        $this->memcached->set('pu-items-1', "a\r\nEN\r\n");
+        $this->memcached->set('pu-items-2', '');
+
+        $items = $this->memcached->getItems(['pu-items-1', 'pu-items-missing', 'pu-items-2']);
+
+        $this->assertSame(['pu-items-1' => "a\r\nEN\r\n", 'pu-items-2' => ''], array_map(static fn (array $item): string => $item['value'], $items));
+    }
+
+    /**
+     * @throws MemcachedException|ReflectionException
+     */
+    public function testKeysToExportDecodeTheMetadump(): void {
+        $this->memcached->set('pu export:é', 'value');
+
+        $lines = ['key='.rawurlencode('pu export:é').' exp=-1 la=1 cas=1 fetch=no cls=1 size=70', 'key=pu-gone exp=-1 la=1 cas=1 fetch=no cls=1 size=70'];
+        $keys = iterator_to_array($this->callPrivate($this->dashboard, 'keysToExport', $lines), false);
+
+        $this->assertCount(1, $keys);
+        $this->assertSame('value', $keys[0]['item']['value']);
+    }
 }

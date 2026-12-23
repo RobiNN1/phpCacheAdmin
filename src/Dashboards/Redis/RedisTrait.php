@@ -263,7 +263,7 @@ trait RedisTrait {
         }
 
         if (isset($_GET['export_btn'])) {
-            Helpers::export($this->keysTableView($keys), 'redis_backup', fn (string $key): string => bin2hex($this->redis->dump($key)));
+            Helpers::export($this->keysToExport($keys), 'redis_backup', static fn (string $key, array $item): string => bin2hex($item['dump']));
         }
 
         $filters = $this->keyFilters();
@@ -284,6 +284,29 @@ trait RedisTrait {
             'view_key'     => Http::queryString(['s'], ['view' => 'key', 'key' => '__key__']),
             'key_filters'  => $filters->view(count($keys), ['minsize' => 'Memory (bytes)'], partial: $this->scan_partial),
         ];
+    }
+
+    /**
+     * With their TTL and DUMP, read in batches.
+     *
+     * @param array<int, string> $keys
+     *
+     * @return iterable<int, array<string, mixed>>
+     *
+     * @throws Exception
+     */
+    private function keysToExport(array $keys): iterable {
+        foreach (array_chunk($keys, 1000) as $chunk) {
+            foreach (Helpers::exportBatches($this->keysTableView($chunk)) as $batch) {
+                $dumps = $this->redis->dumpKeys(array_column($batch, 'key'));
+
+                foreach ($batch as $item) {
+                    if (isset($dumps[$item['key']])) {
+                        yield ['dump' => $dumps[$item['key']]] + $item;
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -315,17 +338,32 @@ trait RedisTrait {
             }
         }
 
-        $slowlog_max_items = (int) $this->redis->execConfig('GET', 'slowlog-max-len')['slowlog-max-len'];
+        // The defaults of Redis when CONFIG is disabled.
+        $slowlog_max_items = $this->configValue('slowlog-max-len') ?? 128;
         $slowlog_items = $this->redis->getSlowlog($slowlog_max_items);
-        $slowlog_slower_than = $this->redis->execConfig('GET', 'slowlog-log-slower-than')['slowlog-log-slower-than'];
+        $slowlog_slower_than = $this->configValue('slowlog-log-slower-than') ?? 10000;
 
         return [
             'slowlog' => [
                 'items'       => $slowlog_items ?? [],
                 'max_items'   => $slowlog_max_items,
-                'slower_than' => $slowlog_slower_than ?? 1000,
+                'slower_than' => $slowlog_slower_than,
+                'has_config'  => $this->configValue('slowlog-max-len') !== null,
             ],
         ];
+    }
+
+    /**
+     * A numeric directive from CONFIG GET, null when the command is disabled, as it is on many managed servers.
+     */
+    private function configValue(string $directive): ?int {
+        try {
+            $config = $this->redis->execConfig('GET', $directive);
+        } catch (Exception) {
+            return null;
+        }
+
+        return is_array($config) && is_numeric($config[$directive] ?? null) ? (int) $config[$directive] : null;
     }
 
     /**
@@ -337,7 +375,10 @@ trait RedisTrait {
         }
 
         try {
-            $health = $this->getHealthChecks($this->redis->getInfo());
+            // Counters are added up over the nodes of a cluster, the rest stays per node.
+            $health = $this->getHealthChecks($this->redis->getInfo(null, [
+                'keyspace_hits', 'keyspace_misses', 'evicted_keys', 'rejected_connections', 'blocked_clients',
+            ]));
         } catch (Exception) {
             $health = [];
         }

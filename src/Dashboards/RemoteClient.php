@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace RobiNN\Pca\Dashboards;
 
-use JsonException;
+use RobiNN\Pca\Helpers;
 
 /**
  * Reads the OPcache, APCu, and Realpath cache of another server from its pca-remote.php.
@@ -152,13 +152,9 @@ class RemoteClient {
      * @throws DashboardException
      */
     private function decode(string $body): array {
-        try {
-            $data = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            throw new DashboardException('The response from '.$this->name().' is not from pca-remote.php.');
-        }
+        $data = Helpers::jsonArray($body);
 
-        if (!is_array($data)) {
+        if ($data === null) {
             throw new DashboardException('The response from '.$this->name().' is not from pca-remote.php.');
         }
 

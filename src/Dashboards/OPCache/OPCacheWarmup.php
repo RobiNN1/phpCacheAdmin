@@ -119,7 +119,7 @@ trait OPCacheWarmup {
             $configured = [$_SERVER['DOCUMENT_ROOT'] ?? ''];
         }
 
-        return array_values(array_filter(array_map(realpath(...), $configured), is_string(...)));
+        return array_values(array_filter(array_map(realpath(...), array_diff($configured, [''])), is_string(...)));
     }
 
     private function warmupPathAllowed(string $path): bool {

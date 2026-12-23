@@ -79,13 +79,38 @@ trait RedisHealth {
     }
 
     /**
+     * The usage and limit of the node closest to its limit, a total would hide one that is full.
+     *
+     * @param array<string, mixed> $section
+     *
+     * @return array{0: int, 1: int, 2: string} The third is a note for the detail, empty outside a cluster.
+     */
+    private function fullestNode(array $section, string $used_field, string $max_field): array {
+        $limits = $this->fieldValues($section, $max_field);
+        $used_values = $this->fieldValues($section, $used_field);
+        $fullest = [0, (int) ($limits[0] ?? 0)];
+        $highest = [0.0, 0];
+
+        foreach ($used_values as $i => $used) {
+            $limit = (int) ($limits[$i] ?? $limits[0] ?? 0);
+            $usage = [$limit > 0 ? (int) $used / $limit : 0.0, (int) $used];
+
+            if ($usage > $highest) {
+                $highest = $usage;
+                $fullest = [(int) $used, $limit];
+            }
+        }
+
+        return [...$fullest, count($used_values) > 1 ? ' on the fullest node' : ''];
+    }
+
+    /**
      * @param array<string, mixed> $memory
      *
      * @return array<string, mixed>
      */
     private function memoryCheck(array $memory): array {
-        $used = (int) ($memory['used_memory'] ?? 0);
-        $max = (int) ($memory['maxmemory'] ?? 0);
+        [$used, $max, $node] = $this->fullestNode($memory, 'used_memory', 'maxmemory');
 
         if ($max <= 0) {
             return [
@@ -93,14 +118,14 @@ trait RedisHealth {
                 'directive'   => 'maxmemory',
                 'utilization' => 0,
                 'status'      => 'info',
-                'detail'      => Format::bytes($used).' used, no memory limit set (maxmemory = 0)',
+                'detail'      => Format::bytes($used).' used'.$node.', no memory limit set (maxmemory = 0)',
                 'suggestion'  => '',
             ];
         }
 
         $utilization = ($used / $max) * 100;
         $status = Helpers::utilizationStatus($utilization);
-        $policy = (string) ($memory['maxmemory_policy'] ?? '');
+        $policy = implode(', ', array_unique($this->fieldValues($memory, 'maxmemory_policy')));
         $suggestion = '';
 
         if ($status !== 'healthy') {
@@ -114,7 +139,7 @@ trait RedisHealth {
             'directive'   => 'maxmemory',
             'utilization' => round($utilization, 2),
             'status'      => $status,
-            'detail'      => Format::bytes($used).' of '.Format::bytes($max).' used'.($policy !== '' ? ' (policy: '.$policy.')' : ''),
+            'detail'      => Format::bytes($used).' of '.Format::bytes($max).' used'.$node.($policy !== '' ? ' (policy: '.$policy.')' : ''),
             'suggestion'  => $suggestion,
         ];
     }
@@ -167,8 +192,7 @@ trait RedisHealth {
      * @return array<string, mixed>
      */
     private function clientsCheck(array $clients, array $stats): array {
-        $connected = (int) ($clients['connected_clients'] ?? 0);
-        $max = (int) ($clients['maxclients'] ?? 0);
+        [$connected, $max, $node] = $this->fullestNode($clients, 'connected_clients', 'maxclients');
         $blocked = (int) ($clients['blocked_clients'] ?? 0);
         $rejected = (int) ($stats['rejected_connections'] ?? 0);
         $utilization = $max > 0 ? ($connected / $max) * 100 : 0;
@@ -183,6 +207,7 @@ trait RedisHealth {
         }
 
         $detail = $max > 0 ? Format::number($connected).' of '.Format::number($max).' clients' : Format::number($connected).' clients';
+        $detail .= $node;
 
         if ($blocked > 0) {
             $detail .= ', '.Format::number($blocked).' blocked';

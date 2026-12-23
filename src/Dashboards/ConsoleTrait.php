@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace RobiNN\Pca\Dashboards;
 
 use Exception;
-use JsonException;
+use RobiNN\Pca\AuditLog;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
@@ -78,8 +78,6 @@ trait ConsoleTrait {
 
     /**
      * @return array<int, string>
-     *
-     * @throws JsonException
      */
     private function getConsoleHistory(): array {
         $file = $this->consoleHistoryFile();
@@ -88,19 +86,19 @@ trait ConsoleTrait {
             return [];
         }
 
-        $data = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
-
-        return is_array($data) ? array_values(array_filter($data, is_string(...))) : [];
+        // A damaged file must not disable the console, the next command overwrites it.
+        return array_values(array_filter(Helpers::jsonArray((string) file_get_contents($file)) ?? [], is_string(...)));
     }
 
     /**
-     * @throws JsonException
+     * Without passwords, the history is a plain file.
      */
     private function storeConsoleCommand(string $command): void {
         if ($command === '') {
             return;
         }
 
+        $command = AuditLog::redact($command);
         $history = $this->getConsoleHistory();
 
         if (end($history) === $command) {

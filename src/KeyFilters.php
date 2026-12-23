@@ -123,7 +123,7 @@ class KeyFilters {
 
         $pattern = match ($this->values['match']) {
             'prefix' => '/^'.preg_quote($search, '/').'/i',
-            'regex' => '~'.str_replace('~', '\~', $search).'~',
+            'regex' => "\x01".$search."\x01", // a delimiter nobody types, so nothing has to be escaped
             default => '/'.preg_quote($search, '/').'/i',
         };
 

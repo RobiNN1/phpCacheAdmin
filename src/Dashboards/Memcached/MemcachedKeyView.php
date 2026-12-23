@@ -35,9 +35,9 @@ trait MemcachedKeyView {
 
         if (isset($_GET['export'])) {
             Helpers::export(
-                [['key' => $key, 'ttl' => $ttl]],
+                [['key' => rawurlencode($key), 'ttl' => $ttl]], // the import decodes it
                 $key,
-                fn (string $key): ?array => $this->exportValue($key)
+                fn (string $key): ?array => $this->exportValue(rawurldecode($key))
             );
         }
 

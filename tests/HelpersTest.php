@@ -384,4 +384,64 @@ final class HelpersTest extends TestCase {
 
         $this->assertSame('key', Helpers::route(['view,key' => static fn (): string => 'key']));
     }
+
+    /**
+     * @throws JsonException
+     */
+    public function testExportSkipsMissingKeys(): void {
+        $keys = [['key' => 'gone', 'ttl' => 0], ['key' => 'kept', 'ttl' => 0]];
+
+        $output = Helpers::export($keys, 'export_test', static fn (string $key): ?string => $key === 'gone' ? null : 'v', true);
+
+        $this->assertSame(['kept'], array_column(json_decode((string) $output, true, 512, JSON_THROW_ON_ERROR), 'key'));
+    }
+
+    public function testExportWithoutKeys(): void {
+        $this->assertSame('[]', Helpers::export([], 'export_test', static fn (string $key): string => $key, true));
+    }
+
+    public function testBinaryKeySurvivesExportAndImport(): void {
+        $output = Helpers::export([['key' => "bin\xff", 'ttl' => 0]], 'export_test', static fn (string $key): string => 'v', true);
+        $tmp_file = (string) tempnam(sys_get_temp_dir(), 'pu-');
+        file_put_contents($tmp_file, (string) $output);
+        Request::setFile('import', ['name' => 'i.json', 'type' => 'application/json', 'tmp_name' => $tmp_file, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmp_file)]);
+        $stored = [];
+
+        Helpers::import(static fn (): bool => false, static function (string $key) use (&$stored): bool {
+            $stored[] = $key;
+
+            return true;
+        }, true);
+
+        unlink($tmp_file);
+
+        $this->assertSame(["bin\xff"], $stored);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testImportCountsNonScalarFieldsAsFailed(): void {
+        $tmp_file = (string) tempnam(sys_get_temp_dir(), 'pu-');
+        file_put_contents($tmp_file, json_encode([['key' => ['a'], 'value' => 'v', 'ttl' => 0], ['key' => 'b', 'value' => ['v'], 'ttl' => 0]], JSON_THROW_ON_ERROR));
+        Request::setFile('import', ['name' => 'i.json', 'type' => 'application/json', 'tmp_name' => $tmp_file, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmp_file)]);
+
+        $result = Helpers::import(static fn (): bool => false, static fn (): bool => true, true);
+
+        unlink($tmp_file);
+
+        $this->assertSame(['imported' => 0, 'skipped' => 0, 'failed' => 2, 'error' => null], $result);
+    }
+
+    public function testExportBatchesLimitTheNumberOfKeys(): void {
+        $batches = iterator_to_array(Helpers::exportBatches(array_fill(0, 5, ['key' => 'k']), 2), false);
+
+        $this->assertSame([2, 2, 1], array_map(count(...), $batches));
+    }
+
+    public function testExportBatchesLimitTheSize(): void {
+        $keys = array_map(static fn (int $size): array => ['key' => 'k', 'info' => ['bytes_size' => $size]], [60, 60, 500, 10]);
+
+        $this->assertSame([1, 1, 1, 1], array_map(count(...), iterator_to_array(Helpers::exportBatches($keys, 100, 100), false)));
+    }
 }

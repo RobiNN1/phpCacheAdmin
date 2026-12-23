@@ -292,7 +292,7 @@ trait RedisKeysList {
         }
 
         try {
-            $version = (string) ($this->redis->getInfo('server')['redis_version'] ?? '0');
+            $version = $this->fieldValues($this->redis->getInfo('server'), 'redis_version')[0] ?? '0';
         } catch (Exception) {
             return null;
         }

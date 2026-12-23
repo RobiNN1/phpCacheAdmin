@@ -83,7 +83,7 @@ interface RedisCompatibilityInterface {
      *
      * @param array<string, string> $messages
      */
-    public function streamAdd(string $key, string $id, array $messages): string;
+    public function streamAdd(string $key, string $id, array $messages): string|false;
 
     /**
      * Alias to a xInfo('GROUPS').
@@ -275,7 +275,16 @@ interface RedisCompatibilityInterface {
     public function killClient(string $id): bool;
 
     /**
-     * Alias to a restore().
+     * DUMP of more keys at once, without the removed ones.
+     *
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, string>
+     */
+    public function dumpKeys(array $keys): array;
+
+    /**
+     * Alias to a restore(), false when the payload is not valid for this server.
      */
     public function restoreKeys(string $key, int $ttl, string $value): bool;
 

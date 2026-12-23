@@ -36,6 +36,11 @@ class PHPMem {
     public int $metadump_wait = 5;
 
     /**
+     * Flags of a meta get, the value (v) without counting it as an access (u).
+     */
+    private const ITEM_FLAGS = 's t l h f c v u';
+
+    /**
      * @var array<string, mixed>|null
      */
     private ?array $default_stats = null;
@@ -152,20 +157,61 @@ class PHPMem {
             ];
         }
 
-        $raw = $this->runCommand('mg '.$key.' s t l h f c v u');
+        $item = $this->parseMetaItem($this->runCommand('mg '.$key.' '.self::ITEM_FLAGS));
 
+        if ($item !== null && $this->memcached instanceof Memcached) {
+            $item['value'] = (string) $this->get($key); // the extension decodes the value
+        }
+
+        return $item;
+    }
+
+    /**
+     * getItem() of more keys with one request, without the removed ones.
+     *
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, array<string, mixed>>
+     *
+     * @throws MemcachedException
+     */
+    public function getItems(array $keys): array {
+        $items = [];
+
+        if ($this->memcached instanceof Memcached || !$this->hasMetaCommands()) {
+            foreach ($keys as $key) {
+                $items[$key] = $this->getItem($key);
+            }
+
+            return array_filter($items);
+        }
+
+        $commands = '';
+
+        foreach ($keys as $key) {
+            $commands .= 'mg '.$this->cleanKey($key).' '.self::ITEM_FLAGS."\r\n";
+        }
+
+        $this->sendCommand($commands);
+
+        foreach ($keys as $key) {
+            $items[$key] = $this->parseMetaItem($this->readMetaValue($this->readLine()));
+        }
+
+        return array_filter($items);
+    }
+
+    /**
+     * @return array{value: string, flags: int, size: int, exp: int, la: ?int, fetch: ?bool, cas: ?int}|null
+     */
+    private function parseMetaItem(string $raw): ?array {
         if (!str_starts_with($raw, 'VA ')) {
             return null;
         }
 
         [$header, $value] = explode("\r\n", $raw, 2) + [1 => ''];
-        $meta = $this->parseMetaFlags(array_slice(explode(' ', $header), 2));
 
-        if ($this->memcached instanceof Memcached) {
-            $value = (string) $this->get($key); // the extension decodes the value
-        }
-
-        return ['value' => $value] + $meta;
+        return ['value' => $value] + $this->parseMetaFlags(array_slice(explode(' ', $header), 2));
     }
 
     /**
@@ -702,15 +748,23 @@ class PHPMem {
 
         $line = $this->readLine();
 
-        // "mg <key> v" returns the value as a data block after the "VA <bytes> <flags>" header.
-        if ($command_name === 'mg' && str_starts_with($line, 'VA ')) {
-            $value = $this->readBytes((int) (explode(' ', $line)[1] ?? 0));
-            $this->readLine(); // the \r\n after the data block
+        return $command_name === 'mg' ? $this->readMetaValue($line) : $line;
+    }
 
-            return $line."\r\n".$value;
+    /**
+     * "mg <key> v" returns the value as a data block after the "VA <bytes> <flags>" header.
+     *
+     * @throws MemcachedException
+     */
+    private function readMetaValue(string $line): string {
+        if (!str_starts_with($line, 'VA ')) {
+            return $line;
         }
 
-        return $line;
+        $value = $this->readBytes((int) (explode(' ', $line)[1] ?? 0));
+        $this->readLine(); // the \r\n after the data block
+
+        return $line."\r\n".$value;
     }
 
     /**

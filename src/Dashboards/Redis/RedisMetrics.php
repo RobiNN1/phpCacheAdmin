@@ -14,6 +14,7 @@ use RobiNN\Pca\Dashboards\Redis\Compatibility\Cluster\PredisCluster;
 use RobiNN\Pca\Dashboards\Redis\Compatibility\Cluster\RedisCluster;
 use RobiNN\Pca\Dashboards\Redis\Compatibility\Predis;
 use RobiNN\Pca\Dashboards\Redis\Compatibility\Redis;
+use RobiNN\Pca\Helpers;
 
 readonly class RedisMetrics extends Metrics {
     /**
@@ -56,7 +57,6 @@ readonly class RedisMetrics extends Metrics {
         $info = $this->redis->getInfo(null, [
             'used_memory',
             'used_memory_peak',
-            'mem_fragmentation_ratio',
             'keyspace_hits',
             'keyspace_misses',
             'connected_clients',
@@ -91,8 +91,6 @@ readonly class RedisMetrics extends Metrics {
      * @param array<string, mixed> $row
      *
      * @return array<string, mixed>
-     *
-     * @throws JsonException
      */
     protected function formatRow(array $row): array {
         $commands_stats = (string) ($row['commands_stats'] ?? '');
@@ -108,7 +106,7 @@ readonly class RedisMetrics extends Metrics {
                 'fragmentation' => $row['fragmentation_ratio'],
             ],
             'connections'         => $row['connections'],
-            'commands_stats'      => $commands_stats !== '' ? json_decode($commands_stats, true, 512, JSON_THROW_ON_ERROR) : [],
+            'commands_stats'      => Helpers::jsonArray($commands_stats) ?? [],
         ];
     }
 }

@@ -9,9 +9,10 @@ declare(strict_types=1);
 namespace RobiNN\Pca\Dashboards\Redis;
 
 use Exception;
+use InvalidArgumentException;
 use JsonException;
-use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
+use RuntimeException;
 
 trait RedisTypes {
     private int $max_vector_members = 1000;
@@ -151,21 +152,29 @@ trait RedisTypes {
     /**
      * Save the key with the correct function.
      *
-     * Used in saveKey().
+     * Used in saveKey(). The old item is removed only after the new one is stored, a refused to write must not lose it.
      *
      * @param array<string, mixed> $options
      *
-     * @throws Exception
+     * @throws Exception When the value was not saved.
      */
     public function store(string $type, string $key, string $value, string $old_value = '', array $options = []): void {
+        $this->clearWriteError();
+
         switch ($type) {
             case 'string':
                 $this->redis->set($key, $value);
+                $this->checkWrite();
                 break;
             case 'set':
                 if ($value !== $old_value) {
-                    $this->redis->sRem($key, $old_value);
                     $this->redis->sAdd($key, $value);
+                    $this->checkWrite();
+
+                    // A new member has no old value, which must not remove an empty one.
+                    if ($old_value !== '' || isset($_GET['member'])) {
+                        $this->redis->sRem($key, $old_value);
+                    }
                 }
 
                 break;
@@ -180,21 +189,29 @@ trait RedisTypes {
                 } elseif ($index >= 0 && $index < $size) {
                     $this->redis->lSet($key, (int) $index, $value);
                 } else {
-                    Http::stopRedirect();
-                    Helpers::alert('Out of bounds index.', 'error');
+                    throw new InvalidArgumentException('Out of bounds index.');
                 }
 
+                $this->checkWrite();
                 break;
             case 'zset':
-                $this->redis->zRem($key, $old_value);
                 $this->redis->zAdd($key, $options['zset_score'], $value);
-                break;
-            case 'hash':
-                if ($this->redis->hExists($key, Http::get('hash_key', '', true))) {
-                    $this->redis->hDel($key, Http::get('hash_key', '', true));
+                $this->checkWrite();
+
+                if ($value !== $old_value && ($old_value !== '' || isset($_GET['range']))) {
+                    $this->redis->zRem($key, $old_value);
                 }
 
+                break;
+            case 'hash':
+                $old_field = (string) Http::get('hash_key', '', true);
                 $this->redis->hSet($key, $options['hash_key'], $value);
+                $this->checkWrite();
+
+                if ($old_field !== (string) $options['hash_key'] && $this->redis->hExists($key, $old_field)) {
+                    $this->redis->hDel($key, $old_field);
+                }
+
                 $this->storeHashFieldTtl($key, (string) $options['hash_key'], $options['hash_ttl'] ?? null);
                 break;
             case 'stream':
@@ -203,36 +220,34 @@ trait RedisTypes {
                     $options['stream_id'] = $timestamp.'-'.((int) $sequence + 1);
                 }
 
+                $this->redis->streamAdd($key, $options['stream_id'], $this->streamFields($value));
+                $this->checkWrite();
+
                 if (Http::get('stream_id', '') !== '') {
                     $this->redis->xDel($key, [Http::get('stream_id', '')]);
                 }
 
-                $fields = [$value];
-
-                if (json_validate($value)) {
-                    $fields = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
-                }
-
-                $this->redis->streamAdd($key, $options['stream_id'], $fields);
                 break;
             case 'json':
                 $this->redis->jsonSet($key, $value);
+                $this->checkWrite();
                 break;
             case 'vectorset':
                 $element = (string) ($options['element'] ?? '');
+                $old_element = (string) Http::get('element', '', true);
                 $vector = $this->parseVector($value);
 
                 if ($element === '' || $vector === []) {
-                    Http::stopRedirect();
-                    Helpers::alert('An element name and a vector of numbers are required.', 'error');
-                    break;
-                }
-
-                if (Http::get('element', '', true) !== $element) {
-                    $this->redis->vectorRem($key, (string) Http::get('element', '', true));
+                    throw new InvalidArgumentException('An element name and a vector of numbers are required.');
                 }
 
                 $this->redis->vectorAdd($key, $element, $vector);
+                $this->checkWrite();
+
+                if ($old_element !== '' && $old_element !== $element) {
+                    $this->redis->vectorRem($key, $old_element);
+                }
+
                 break;
             default:
         }
@@ -246,6 +261,49 @@ trait RedisTypes {
                 $this->redis->persist($key);
             }
         }
+    }
+
+    private function clearWriteError(): void {
+        if ($this->redis instanceof Compatibility\Redis || $this->redis instanceof Compatibility\Cluster\RedisCluster) {
+            $this->redis->clearLastError();
+        }
+    }
+
+    /**
+     * Predis throws when the server refuses to write (no free memory, a wrong ID, ...), phpredis only returns false.
+     *
+     * @throws Exception
+     */
+    private function checkWrite(): void {
+        if ($this->redis instanceof Compatibility\Redis || $this->redis instanceof Compatibility\Cluster\RedisCluster) {
+            $error = $this->redis->getLastError();
+
+            if ($error !== null) {
+                throw new RuntimeException($error);
+            }
+        }
+    }
+
+    /**
+     * A JSON object gives the fields of a stream entry, any other text is stored as a single field.
+     *
+     * @return array<int|string, string>
+     *
+     * @throws JsonException
+     */
+    private function streamFields(string $value): array {
+        $fields = json_validate($value) ? json_decode($value, true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING) : null;
+
+        if (!is_array($fields)) {
+            return [$value];
+        }
+
+        if ($fields === []) {
+            throw new InvalidArgumentException('A stream entry needs at least one field.');
+        }
+
+        // Fields are flat, a nested value is kept as JSON.
+        return array_map(static fn (mixed $field): string => is_string($field) ? $field : json_encode($field, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $fields);
     }
 
     /**

@@ -25,14 +25,18 @@ trait RedisPanels {
 
         try {
             $info = $this->redis->getInfo(null, [
-                'redis_version',
-                'valkey_version',
                 'used_memory',
+                'used_memory_peak',
+                'used_memory_lua',
                 'maxmemory',
+                'connected_clients',
+                'blocked_clients',
+                'maxclients',
                 'keyspace_hits',
                 'keyspace_misses',
                 'total_connections_received',
                 'total_commands_processed',
+                'instantaneous_ops_per_sec',
             ]);
 
             $panels = [
@@ -87,7 +91,8 @@ trait RedisPanels {
             'Version' => $version.($mode !== null ? ', '.$mode.' mode' : ''),
             $sentinel,
             'Cluster' => ($cluster_info['cluster_enabled'] ?? 0) ? 'Enabled' : 'Disabled',
-            'Uptime'  => Format::seconds((int) ($server_info['uptime_in_seconds'] ?? 0), false),
+            // Of the node that restarted last in a cluster.
+            'Uptime'  => Format::seconds((int) min((array) ($server_info['uptime_in_seconds'] ?? 0)), false),
             $role,
             'Keys'    => Format::number($this->getKeysCountFromInfo($info)).' (all databases)',
             ['Hits / Misses', Format::number($hits).' / '.Format::number($misses).' ('.$hit_rate.'%)', $hit_rate, 'higher'],
@@ -105,6 +110,13 @@ trait RedisPanels {
      * @return array<int, mixed>
      */
     private function getVersionAndMode(array $server_info): array {
+        // Nodes of a cluster can differ, e.g. during an upgrade.
+        foreach (['redis_version', 'valkey_version', 'executable', 'redis_mode', 'server_mode'] as $field) {
+            if (is_array($server_info[$field] ?? null)) {
+                $server_info[$field] = implode(', ', array_unique($server_info[$field]));
+            }
+        }
+
         if (isset($server_info['valkey_version'])) {
             $version = 'Valkey '.$server_info['valkey_version'].' (Redis '.($server_info['redis_version'] ?? 'N/A').')';
             $mode = $server_info['server_mode'] ?? null;

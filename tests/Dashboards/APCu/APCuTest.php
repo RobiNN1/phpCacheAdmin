@@ -548,4 +548,34 @@ final class APCuTest extends TestCase {
         Request::get(['form' => 'edit', 'key' => $key]);
         $this->assertStringContainsString('This value is binary data', (string) $this->callPrivate($this->dashboard, 'form'));
     }
+
+    public function testEditKeepsAnInteger(): void {
+        apcu_store('pu-type-int', 5);
+
+        $this->saveForm(['key' => 'pu-type-int', 'old_key' => 'pu-type-int', 'value' => '6']);
+
+        $this->assertSame(6, apcu_fetch('pu-type-int'));
+    }
+
+    public function testEditKeepsAnArray(): void {
+        apcu_store('pu-type-array', ['a' => 1]);
+
+        $this->saveForm(['key' => 'pu-type-array', 'old_key' => 'pu-type-array', 'value' => serialize(['a' => 2])]);
+
+        $this->assertSame(['a' => 2], apcu_fetch('pu-type-array'));
+    }
+
+    public function testInvalidEditOfAnArrayIsRefused(): void {
+        apcu_store('pu-type-broken', ['a' => 1]);
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-type-broken', 'old_key' => 'pu-type-broken', 'value' => 'a:1:{broken']));
+        $this->assertSame(['a' => 1], apcu_fetch('pu-type-broken'));
+    }
+
+    /**
+     * @throws ReflectionException
+     */
+    public function testExportValueOfAMissingKey(): void {
+        $this->assertNull($this->callPrivate($this->dashboard, 'exportValue', 'pu-missing'));
+    }
 }

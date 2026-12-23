@@ -295,13 +295,9 @@ class Settings {
             return Helpers::ajaxJson(['errors' => ['Invalid CSRF token.']]);
         }
 
-        try {
-            $input = json_decode((string) ($_POST['settings'] ?? ''), true, 16, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            $input = null;
-        }
+        $input = Helpers::jsonArray((string) ($_POST['settings'] ?? ''), 16);
 
-        if (!is_array($input)) {
+        if ($input === null) {
             return Helpers::ajaxJson(['errors' => ['Invalid request.']]);
         }
 
@@ -649,13 +645,9 @@ class Settings {
             return [];
         }
 
-        try {
-            $decoded = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            $decoded = null;
-        }
+        $decoded = Helpers::jsonArray($json, 16);
 
-        if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
+        if ($decoded === null || ($decoded !== [] && array_is_list($decoded))) {
             $error = 'must be a JSON object.';
 
             return [];

@@ -39,6 +39,14 @@ const set_alerts = (html) => {
     document.getElementById('alerts').innerHTML = html;
 };
 
+// Shows the reply to delete. False when it was refused, e.g. after the session expired, the keys then have to stay in the list.
+const delete_ok = (request) => {
+    const ok = ajax_ok(request);
+    set_alerts(ok || request.status === 403 ? request.response : `Server responded with status ${request.status}`);
+
+    return ok;
+};
+
 document.addEventListener('click', (e) => {
     const dismiss = e.target.closest('[data-alert-dismiss]');
 
@@ -234,7 +242,7 @@ class TreeView {
         }
 
         open_folders.forEach(path => {
-            const button = this.element.querySelector(`.tree-toggle[data-path="${path}"]`);
+            const button = this.element.querySelector(`.tree-toggle[data-path="${CSS.escape(path)}"]`);
             if (button) this.#toggle_folder(button, true);
         });
     }
@@ -319,24 +327,20 @@ class KeyList {
                 return;
             }
 
-            const selected_keys = [];
+            const selected = [...document.querySelectorAll('.check-key:checked')].map(checkbox => checkbox.parentElement.parentElement);
 
-            document.querySelectorAll('.check-key:checked').forEach(checkbox => {
-                const parent = checkbox.parentElement.parentElement;
-                selected_keys.push(parent.dataset.key);
-                this.#remove_key_element(parent);
-            });
-
-            this.tree_view?.update_counts();
-            this.#update_counters(selected_keys.length);
+            this.delete_selected.disabled = true;
 
             ajax('delete', (request) => {
-                if (ajax_ok(request)) {
-                    set_alerts(request.response);
+                if (!delete_ok(request)) {
+                    this.delete_selected.disabled = false;
+                    return;
                 }
 
-                this.delete_selected.disabled = true;
-            }, selected_keys);
+                selected.forEach(element => this.#remove_key_element(element));
+                this.tree_view?.update_counts();
+                this.#update_counters(selected.length);
+            }, selected.map(element => element.dataset.key));
         });
     }
 
@@ -357,8 +361,7 @@ class KeyList {
                     }
 
                     ajax('delete', (request) => {
-                        if (ajax_ok(request)) {
-                            set_alerts(request.response);
+                        if (delete_ok(request)) {
                             this.#remove_key_element(key);
                             this.tree_view?.update_counts();
                             this.#update_counters(1);
@@ -402,9 +405,7 @@ class KeyList {
             ajax('deleteall', (request) => {
                 form.querySelector('[data-modal-dismiss]').click();
 
-                if (ajax_ok(request)) {
-                    set_alerts(request.response);
-
+                if (delete_ok(request)) {
                     if (this.tree_view) {
                         document.querySelector('.tree-content').remove();
                     } else {

@@ -79,6 +79,15 @@ trait APCuTrait {
     }
 
     /**
+     * Null when the key expired in the meantime.
+     */
+    private function exportValue(string $key): ?string {
+        $value = apcu_fetch($key, $exists);
+
+        return $exists ? base64_encode(serialize($value)) : null;
+    }
+
+    /**
      * Entries with the fields of the key list, local or from the remote server.
      *
      * @param string|null $pattern A PCRE pattern the keys must match, matched by APCu itself on this server.
@@ -140,7 +149,10 @@ trait APCuTrait {
                 Helpers::import(
                     static fn (string $key): bool => apcu_exists($key),
                     static function (string $key, string $value, int $ttl): bool {
-                        return apcu_store($key, unserialize(base64_decode($value), ['allowed_classes' => false]), $ttl);
+                        $value = base64_decode($value);
+                        $data = @unserialize($value, ['allowed_classes' => false]);
+
+                        return ($data !== false || $value === serialize(false)) && apcu_store($key, $data, $ttl);
                     }
                 );
             } else {
@@ -210,10 +222,10 @@ trait APCuTrait {
             if (isset($_GET['export_btn']) && !$this->isRemote()) {
                 $export_keys = array_map(static fn (array $item): array => [
                     'key'  => $item['key'],
-                    'info' => ['ttl' => (int) ($item['ttl'] ?? 0)],
+                    'info' => ['ttl' => (int) ($item['ttl'] ?? 0) > 0 ? max(1, (int) $item['creation_time'] + (int) $item['ttl'] - time()) : 0],
                 ], $keys);
 
-                Helpers::export($export_keys, 'apcu_backup', static fn (string $key): string => base64_encode(serialize(apcu_fetch($key))));
+                Helpers::export($export_keys, 'apcu_backup', $this->exportValue(...));
             }
 
             $keys = Helpers::sortBeforePaginate($keys, [

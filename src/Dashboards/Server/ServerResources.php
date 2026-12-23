@@ -69,15 +69,15 @@ trait ServerResources {
             $cached = null;
 
             if (is_readable($file)) {
-                $cached = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+                $cached = Helpers::jsonArray((string) file_get_contents($file)); // a damaged file is replaced below
 
-                if (is_array($cached) && (time() - (int) filemtime($file)) < 5) {
+                if ($cached !== null && (time() - (int) filemtime($file)) < 5) {
                     return $cached;
                 }
             }
 
             // An older file still has the CPU sample of the last refresh.
-            $previous = is_array($cached) && is_array($cached['cpu_sample'] ?? null) ? $cached['cpu_sample'] : null;
+            $previous = is_array($cached['cpu_sample'] ?? null) ? $cached['cpu_sample'] : null;
 
             $stats = [
                 'cpu'    => $this->cpuUsage($previous),
@@ -92,7 +92,7 @@ trait ServerResources {
             $json = json_encode($stats, JSON_THROW_ON_ERROR);
 
             if (Helpers::makeDir($dir)) {
-                @file_put_contents($file, $json);
+                @file_put_contents($file, $json, LOCK_EX);
             }
 
             return $stats;

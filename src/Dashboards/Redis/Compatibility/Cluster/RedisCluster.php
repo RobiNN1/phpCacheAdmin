@@ -226,7 +226,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      *
      * @throws RedisClusterException
      */
-    public function streamAdd(string $key, string $id, array $messages): string {
+    public function streamAdd(string $key, string $id, array $messages): string|false {
         return $this->xadd($key, $id, $messages);
     }
 
@@ -651,6 +651,15 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         }
 
         return $killed;
+    }
+
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, string>
+     */
+    public function dumpKeys(array $keys): array {
+        return $this->dumpResults($keys, array_map($this->dump(...), array_values($keys)));
     }
 
     /**

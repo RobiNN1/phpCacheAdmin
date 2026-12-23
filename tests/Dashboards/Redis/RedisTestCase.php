@@ -2579,6 +2579,7 @@ abstract class RedisTestCase extends TestCase {
         yield 'loading a function library' => ['FUNCTION LOAD "#!lua name=pu"'];
         yield 'loading a module' => ['MODULE LOAD /tmp/pu.so'];
         yield 'unloading one' => ['MODULE UNLOAD pu'];
+        yield 'turning replies off, the console would wait forever' => ['CLIENT REPLY OFF'];
     }
 
     /**
@@ -3270,5 +3271,139 @@ abstract class RedisTestCase extends TestCase {
 
         Request::setGet('pattern', 'pu-nothing:*');
         $this->assertSame('No keys matched the pattern.', $this->callPrivate($this->dashboard, 'hotkeysTab')['tab_message'] ?? null);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testCombineValuesSumsIdenticalValuesOfNodes(): void {
+        $this->assertSame(20, $this->redis->combineValues('used_memory', [10, 10], ['used_memory']));
+    }
+
+    public function testCommandLatencyAverageOverTheNodesOfACluster(): void {
+        $commands = $this->dashboard->commandLatency(['cmdstat_get' => ['calls' => 4, 'usec' => 20, 'usec_per_call' => 10.0]], []);
+
+        $this->assertEqualsWithDelta(5.0, $commands['rows'][0]['average'], 0.001);
+    }
+
+    /**
+     * @throws Exception
+     * @throws Throwable
+     */
+    public function testSizeOfKeysOnEveryNode(): void {
+        foreach (range(1, 12) as $i) {
+            $this->redis->set('pu-size-'.$i, 'value');
+            $this->assertGreaterThan(0, $this->redis->size('pu-size-'.$i));
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testRefusedStreamEditKeepsTheOldEntry(): void {
+        $this->skipBelowRedis('5.0', 'Streams');
+
+        $key = 'pu-stream-refused';
+        $this->redis->streamAdd($key, '1-0', ['f' => 'old']);
+        $this->redis->streamAdd($key, '2-0', ['f' => 'last']);
+
+        Request::setGet('stream_id', '1-0');
+
+        // An ID below the last one is refused by the server.
+        $this->assertFalse($this->saveData(['rtype' => 'stream', 'key' => $key, 'value' => '{"f":"new"}', 'stream_id' => '1-0']));
+        $this->assertSame(['1-0', '2-0'], array_keys($this->redis->xRange($key, '-', '+')));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testStreamEntryFromAScalarJson(): void {
+        $this->skipBelowRedis('5.0', 'Streams');
+
+        $this->assertTrue($this->saveData(['rtype' => 'stream', 'key' => 'pu-stream-scalar', 'value' => '123']));
+        $this->assertEquals([['123']], array_values($this->dashboard->getAllKeyValues('stream', 'pu-stream-scalar')));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testRefusedVectorRenameKeepsTheOldElement(): void {
+        $key = 'pu-vector-refused';
+        $this->vectorSet($key);
+
+        Request::setGet('element', 'cat');
+
+        $this->assertFalse($this->saveData(['rtype' => 'vectorset', 'key' => $key, 'value' => '[1, 2]', 'element' => 'lion']));
+        $this->assertEqualsCanonicalizing(['cat', 'dog', 'car'], $this->redis->vectorMembers($key, 100));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testNewSetMemberKeepsAnEmptyOne(): void {
+        $this->redis->sAdd('pu-set-empty', '');
+
+        $this->saveData(['rtype' => 'set', 'key' => 'pu-set-empty', 'value' => 'new']);
+
+        $this->assertEqualsCanonicalizing(['', 'new'], $this->redis->sMembers('pu-set-empty'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testRenameToAnotherSlotIsRefused(): void {
+        if (!self::$is_cluster) {
+            self::markTestSkipped('Slots exist only in a cluster.');
+        }
+
+        $this->redis->set('{pu-slot-a}:key', 'value');
+
+        $this->assertFalse($this->saveData(['rtype' => 'string', 'key' => '{pu-slot-b}:key', 'old_key' => '{pu-slot-a}:key', 'value' => 'value']));
+        $this->assertSame('value', $this->redis->get('{pu-slot-a}:key'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testDumpKeysSkipsMissingKeys(): void {
+        $this->redis->set('pu-dump-1', 'a');
+        $this->redis->set('pu-dump-2', 'b');
+
+        $dumps = $this->redis->dumpKeys(['pu-dump-1', 'pu-dump-missing', 'pu-dump-2']);
+
+        $this->assertSame(['pu-dump-1', 'pu-dump-2'], array_keys($dumps));
+        $this->assertSame($this->redis->dump('pu-dump-2'), $dumps['pu-dump-2']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testRestoreOfAnInvalidDump(): void {
+        $this->assertFalse($this->redis->restoreKeys('pu-restore-invalid', 0, 'not a dump'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testDamagedConsoleHistoryIsIgnored(): void {
+        $this->setCsrfToken();
+        $this->consoleAjax('PING');
+        file_put_contents($this->consoleHistoryFile(), '{"broken');
+
+        $this->consoleAjax('DBSIZE');
+        Request::unsetPost('command');
+        Request::setGet('history', '');
+
+        $this->assertSame(['DBSIZE'], $this->ajaxJson()['history']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testConsoleHistoryHidesPasswords(): void {
+        $this->setCsrfToken();
+        $this->consoleAjax('AUTH pu-secret');
+
+        $this->assertStringNotContainsString('pu-secret', (string) file_get_contents($this->consoleHistoryFile()));
     }
 }

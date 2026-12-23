@@ -26,8 +26,8 @@ trait RedisHotKeys {
      */
     private function hotkeysTab(): array {
         try {
-            $policy = (string) ($this->redis->getInfo('memory')['maxmemory_policy'] ?? '');
-            $version = (string) ($this->redis->getInfo('server')['redis_version'] ?? '');
+            $policy = $this->fieldValues($this->redis->getInfo('memory'), 'maxmemory_policy')[0] ?? '';
+            $version = $this->fieldValues($this->redis->getInfo('server'), 'redis_version')[0] ?? '';
         } catch (Exception) {
             $policy = '';
             $version = '';

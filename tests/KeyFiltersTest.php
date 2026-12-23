@@ -114,4 +114,14 @@ final class KeyFiltersTest extends TestCase {
         $this->assertSame('Never hit', $view['labels']['nf']);
         $this->assertSame(['dashboard' => 'redis', 'db' => '2'], $view['query']); // the page and the search are not kept
     }
+
+    public function testRegexWithAnEscapedTilde(): void {
+        Request::get(['s' => 'a\\~b', 'match' => 'regex']);
+        $filters = new KeyFilters([]);
+        $matcher = $filters->matcher();
+
+        $this->assertNotNull($matcher);
+        $this->assertTrue($matcher('a~b'));
+        $this->assertNull($filters->error);
+    }
 }

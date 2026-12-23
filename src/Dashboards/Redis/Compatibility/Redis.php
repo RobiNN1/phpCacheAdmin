@@ -225,7 +225,7 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
      *
      * @throws RedisException
      */
-    public function streamAdd(string $key, string $id, array $messages): string {
+    public function streamAdd(string $key, string $id, array $messages): string|false {
         return $this->xadd($key, $id, $messages);
     }
 
@@ -512,6 +512,23 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
 
     public function restoreKeys(string $key, int $ttl, string $value): bool {
         return $this->restore($key, $ttl, $value);
+    }
+
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, string>
+     *
+     * @throws RedisException
+     */
+    public function dumpKeys(array $keys): array {
+        $pipe = $this->pipeline();
+
+        foreach ($keys as $key) {
+            $pipe->dump($key);
+        }
+
+        return $this->dumpResults($keys, $pipe->exec());
     }
 
     /**

@@ -182,18 +182,20 @@ class Helpers {
         }
 
         foreach ($json as $data) {
-            if (!is_array($data) || !isset($data['key'], $data['value'], $data['ttl'])) {
+            if (!is_array($data) || !is_scalar($data['key'] ?? null) || !is_scalar($data['value'] ?? null) || !is_scalar($data['ttl'] ?? null)) {
                 $result['failed']++;
                 continue;
             }
 
+            $key = is_string($data['key_base64'] ?? null) ? (string) base64_decode($data['key_base64']) : (string) $data['key'];
+
             // Existing keys are left untouched so that a backup never overwrites newer data.
-            if ($exists((string) $data['key'])) {
+            if ($exists($key)) {
                 $result['skipped']++;
                 continue;
             }
 
-            if ($store((string) $data['key'], (string) $data['value'], (int) $data['ttl'], $data)) {
+            if ($store($key, (string) $data['value'], (int) $data['ttl'], $data)) {
                 $result['imported']++;
             } else {
                 $result['failed']++;
@@ -260,14 +262,91 @@ class Helpers {
     }
 
     /**
-     * @param array<int, mixed> $keys
-     * @param callable          $value Returns the value, or an array with the value and more fields for the entry.
+     * Groups keys that can be read with one pipelined request. The server queues all the replies in its memory, so both the number
+     * of keys and their size (info.bytes_size) are limited.
+     *
+     * @param iterable<int, array<string, mixed>> $keys
+     *
+     * @return iterable<int, array<int, array<string, mixed>>>
      */
-    public static function export(array $keys, string $filename, callable $value, bool $tests = false): ?string {
-        $json = [];
+    public static function exportBatches(iterable $keys, int $max_keys = 100, int $max_bytes = 1_048_576): iterable {
+        $batch = [];
+        $bytes = 0;
 
         foreach ($keys as $key) {
-            $val = $value($key['key']);
+            $size = (int) ($key['info']['bytes_size'] ?? 0);
+
+            if ($batch !== [] && (count($batch) >= $max_keys || $bytes + $size > $max_bytes)) {
+                yield $batch;
+                $batch = [];
+                $bytes = 0;
+            }
+
+            $batch[] = $key;
+            $bytes += $size;
+        }
+
+        if ($batch !== []) {
+            yield $batch;
+        }
+    }
+
+    /**
+     * The file is sent entry by entry, a large export would not fit into the memory limit.
+     *
+     * @param iterable<int, mixed> $keys
+     * @param callable             $value Gets the key and its item from $keys. Returns the value, an array with the value and more fields
+     *                                    for the entry, or null when the key is gone.
+     */
+    public static function export(iterable $keys, string $filename, callable $value, bool $tests = false): ?string {
+        if (!$tests) {
+            // Other requests of the user would wait for the whole export.
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+
+            $safe_filename = preg_replace('/[\x00-\x1f"\\\\]+/', '', $filename);
+            header('Content-disposition: attachment; filename="'.$safe_filename.'.json"');
+            header('Content-Type: application/json');
+        }
+
+        $output = '';
+        $separator = '[';
+
+        foreach (self::exportEntries($keys, $value) as $entry) {
+            try {
+                $json = $separator.json_encode($entry, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                continue; // The dashboards return values as hex or base64, which can always be encoded.
+            }
+
+            $separator = ',';
+
+            if ($tests) {
+                $output .= $json;
+            } else {
+                echo $json;
+            }
+        }
+
+        $end = $separator === '[' ? '[]' : ']';
+
+        if ($tests) {
+            return $output.$end;
+        }
+
+        echo $end;
+        exit;
+    }
+
+    /**
+     * @param iterable<int, mixed> $keys
+     *
+     * @return iterable<int, array<string, mixed>>
+     */
+    private static function exportEntries(iterable $keys, callable $value): iterable {
+        foreach ($keys as $key) {
+            $val = $value($key['key'], $key);
             if ($val === null) {
                 continue;
             }
@@ -280,24 +359,14 @@ class Helpers {
                 'ttl' => $ttl === -1 ? 0 : $ttl,
             ];
 
-            $json[] = is_array($val) ? $entry + $val : $entry + ['value' => $val];
-        }
+            // JSON cannot hold a binary key.
+            if (preg_match('//u', (string) $key['key']) !== 1) {
+                $entry['key'] = mb_scrub((string) $key['key'], 'UTF-8');
+                $entry['key_base64'] = base64_encode((string) $key['key']);
+            }
 
-        try {
-            $output = json_encode($json, JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
-            $output = $e->getMessage();
+            yield is_array($val) ? $entry + $val : $entry + ['value' => $val];
         }
-
-        if ($tests) {
-            return $output;
-        }
-
-        $safe_filename = preg_replace('/[\x00-\x1f"\\\\]+/', '', $filename);
-        header('Content-disposition: attachment; filename="'.$safe_filename.'.json"');
-        header('Content-Type: application/json');
-        echo $output;
-        exit;
     }
 
     /**
@@ -617,6 +686,21 @@ class Helpers {
         }
 
         return $default !== null ? $default() : '';
+    }
+
+    /**
+     * An array or an object from JSON, null for anything else, including invalid JSON (a damaged file, an unexpected response, ...).
+     *
+     * @return array<int|string, mixed>|null
+     */
+    public static function jsonArray(string $json, int $depth = 512): ?array {
+        try {
+            $data = json_decode($json, true, max(1, $depth), JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+
+        return is_array($data) ? $data : null;
     }
 
     /**

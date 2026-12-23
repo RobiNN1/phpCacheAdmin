@@ -43,6 +43,7 @@ trait RedisLatency {
         return [
             'latency' => [
                 'threshold'     => $threshold,
+                'has_config'    => $this->configValue('latency-monitor-threshold') !== null,
                 'events'        => $events,
                 'event'         => $event,
                 'history'       => $event !== '' ? array_slice($this->redis->latencyHistory($event), -$this->latency_history_limit) : [],
@@ -79,13 +80,8 @@ trait RedisLatency {
         Http::redirect(['tab']);
     }
 
-    /**
-     * @throws Exception
-     */
     private function latencyThreshold(): int {
-        $config = $this->redis->execConfig('GET', 'latency-monitor-threshold');
-
-        return (int) (is_array($config) ? ($config['latency-monitor-threshold'] ?? 0) : 0);
+        return $this->configValue('latency-monitor-threshold') ?? 0;
     }
 
     /**
@@ -159,16 +155,18 @@ trait RedisLatency {
 
             $command = substr($field, strlen('cmdstat_'));
             $command_percentiles = $percentiles[$command] ?? [];
+            // usec_per_call is added up over the nodes of a cluster, the total time and calls can be.
+            $average = isset($stats['usec']) ? (float) $stats['usec'] / $calls : (float) ($stats['usec_per_call'] ?? 0);
             $labels += $command_percentiles;
 
             $rows[] = [
                 'name'        => $command,
                 'calls'       => $calls,
-                'average'     => round((float) ($stats['usec_per_call'] ?? 0), 3),
+                'average'     => round($average, 3),
                 'rejected'    => (int) ($stats['rejected_calls'] ?? 0),
                 'failed'      => (int) ($stats['failed_calls'] ?? 0),
                 'percentiles' => $command_percentiles,
-                'slowest'     => $command_percentiles !== [] ? max($command_percentiles) : (float) ($stats['usec_per_call'] ?? 0),
+                'slowest'     => $command_percentiles !== [] ? max($command_percentiles) : $average,
             ];
         }
 

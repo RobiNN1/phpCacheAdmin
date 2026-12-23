@@ -90,9 +90,11 @@
                     <th class="{{ head }}">Per second</th>
                     <th class="{{ head }} text-right">Average</th>
                     {% if columns.rejected %}
-                        <th class="{{ head }} text-right">Rejected</th>{% endif %}
+                        <th class="{{ head }} text-right">Rejected</th>
+                    {% endif %}
                     {% if columns.failed %}
-                        <th class="{{ head }} text-right">Failed</th>{% endif %}
+                        <th class="{{ head }} text-right">Failed</th>
+                    {% endif %}
                 </tr>
                 </thead>
                 <tbody>

@@ -31,12 +31,18 @@ class Csrf {
     }
 
     /**
-     * Runs the action only when the request has a valid CSRF token.
+     * Runs the action only when the request has a valid CSRF token. The status tells the script that nothing was done.
      *
      * @param callable(): string $action
      */
     public static function protect(callable $action): string {
-        return self::validateToken(Http::post('csrf_token', '')) ? $action() : Helpers::alert('Invalid CSRF token.', 'error');
+        if (!self::validateToken(Http::post('csrf_token', ''))) {
+            http_response_code(403);
+
+            return Helpers::alert('Invalid CSRF token.', 'error');
+        }
+
+        return $action();
     }
 
     public static function validateToken(?string $token): bool {

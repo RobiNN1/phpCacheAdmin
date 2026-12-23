@@ -12,6 +12,7 @@ use Exception;
 use Predis\Client;
 use Predis\Collection\Iterator\Keyspace;
 use Predis\Command\RawCommand;
+use Predis\Response\ServerException;
 use Predis\Response\Status;
 use RuntimeException;
 use Throwable;
@@ -406,8 +407,25 @@ class Predis extends Client implements RedisCompatibilityInterface {
         return (int) $this->rawcommand('CLIENT', 'KILL', 'ID', $id) > 0;
     }
 
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, string>
+     */
+    public function dumpKeys(array $keys): array {
+        return $this->dumpResults($keys, $this->pipeline(static function ($pipe) use ($keys): void {
+            foreach ($keys as $key) {
+                $pipe->dump($key);
+            }
+        }));
+    }
+
     public function restoreKeys(string $key, int $ttl, string $value): bool {
-        return (string) $this->restore($key, $ttl, $value) === 'OK';
+        try {
+            return (string) $this->restore($key, $ttl, $value) === 'OK';
+        } catch (ServerException) {
+            return false; // Not a valid dump, phpredis returns false as well.
+        }
     }
 
     /**

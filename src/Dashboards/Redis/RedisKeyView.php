@@ -18,6 +18,7 @@ use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\Paginator;
 use RobiNN\Pca\Value;
+use Throwable;
 
 trait RedisKeyView {
     /**
@@ -30,7 +31,7 @@ trait RedisKeyView {
     private int $string_preview_bytes = 1_048_576;
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     private function viewKey(): string {
         $key = Http::get('key', '', true);
@@ -184,7 +185,7 @@ trait RedisKeyView {
         Helpers::export(
             [['key' => $key, 'ttl' => $ttl]],
             $key,
-            fn (string $key): string => bin2hex($this->redis->dump($key))
+            fn (string $key): ?string => isset(($dump = $this->redis->dumpKeys([$key]))[$key]) ? bin2hex($dump[$key]) : null
         );
     }
 
@@ -327,9 +328,16 @@ trait RedisKeyView {
             return Helpers::formError(Value::changedMessage());
         }
 
-        // New and renamed keys, RENAMENX also refuses a key created in the meantime.
-        if ($key !== $old_key && ($this->keyExists($key) || ($old_key !== '' && !in_array($this->redis->renameNx($old_key, $key), [true, 1], true)))) {
-            return Helpers::formError(Value::existsMessage($key));
+        if ($key !== $old_key) {
+            if ($this->keyExists($key)) {
+                return Helpers::formError(Value::existsMessage($key));
+            }
+
+            $error = $old_key !== '' ? $this->renameError($old_key, $key) : null;
+
+            if ($error !== null) {
+                return Helpers::formError($error);
+            }
         }
 
         $options = [
@@ -346,12 +354,12 @@ trait RedisKeyView {
 
         foreach (in_array($type, self::MULTI_ITEM_TYPES, true) ? $this->moreItems() : [] as $item) {
             $items[] = [Value::converter($item['value'], Http::post('encoder', ''), 'save'), '', [
-                // An explicit index is for the first item, the others are appended.
-                'list_index' => $options['list_index'] === '-1' ? '-1' : '',
-                'zset_score' => (float) $item['score'],
-                'hash_key'   => $item['hash_key'],
-                'stream_id'  => $item['stream_id'] !== '' ? $item['stream_id'] : '*',
-            ] + $options];
+                    // An explicit index is for the first item, the others are appended.
+                    'list_index' => $options['list_index'] === '-1' ? '-1' : '',
+                    'zset_score' => (float) $item['score'],
+                    'hash_key'   => $item['hash_key'],
+                    'stream_id'  => $item['stream_id'] !== '' ? $item['stream_id'] : '*',
+                ] + $options];
         }
 
         // Prepended one by one, the items would end up in reverse.
@@ -359,13 +367,45 @@ trait RedisKeyView {
             $items = array_reverse($items);
         }
 
-        foreach ($items as [$item_value, $item_old_value, $item_options]) {
-            $this->store($type, $key, $item_value, $item_old_value, $item_options);
+        try {
+            foreach ($items as [$item_value, $item_old_value, $item_options]) {
+                $this->store($type, $key, $item_value, $item_old_value, $item_options);
+            }
+        } catch (Exception $e) {
+            // The form still edits the old key.
+            if ($old_key !== '' && $key !== $old_key) {
+                $this->redis->renameNx($key, $old_key);
+            }
+
+            return Helpers::formError('The key was not saved: '.$e->getMessage());
         }
 
         Http::redirect([], ['view' => 'key', 'key' => $key]);
 
         return true;
+    }
+
+    /**
+     * Renames the key, null when it worked. RENAMENX also refuses a key created in the meantime, and in a cluster a name that
+     * belongs to another slot.
+     *
+     * @throws Exception
+     */
+    private function renameError(string $old_key, string $key): ?string {
+        try {
+            $this->clearWriteError();
+
+            // The phpredis cluster only warns about another slot, without an error to read.
+            if (in_array(@$this->redis->renameNx($old_key, $key), [true, 1], true)) {
+                return null;
+            }
+
+            $this->checkWrite();
+        } catch (Exception $e) {
+            return 'The key was not renamed: '.$e->getMessage();
+        }
+
+        return $this->keyExists($key) ? Value::existsMessage($key) : 'The key was not renamed, in a cluster both names must belong to the same slot.';
     }
 
     /**

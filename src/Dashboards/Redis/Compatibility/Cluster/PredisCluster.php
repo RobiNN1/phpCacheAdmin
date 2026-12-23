@@ -16,6 +16,7 @@ use Predis\Collection\Iterator\Keyspace;
 use Predis\Command\RawCommand;
 use Predis\Connection\ConnectionInterface;
 use Predis\NotSupportedException;
+use Predis\Response\ServerException;
 use Predis\Response\Status;
 use RobiNN\Pca\Dashboards\DashboardException;
 use RobiNN\Pca\Dashboards\Redis\Compatibility\Predis;
@@ -378,15 +379,15 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         return $data;
     }
 
+    /**
+     * @throws Throwable
+     */
     public function size(string $key): int {
-        foreach ($this->nodes as $node) {
-            $size = $node->executeRaw(['MEMORY', 'USAGE', $key]);
-            if ($size !== false && $size !== null) {
-                return (int) $size;
-            }
-        }
+        $command = new RawCommand('MEMORY', ['USAGE', $key]);
+        $command->setSlot((new RedisStrategy())->getSlotByKey($key));
+        $size = $this->executeCommand($command);
 
-        return 0;
+        return is_int($size) ? $size : 0;
     }
 
     public function keyEncoding(string $key): string {
@@ -598,8 +599,25 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         return $killed;
     }
 
+    /**
+     * @param array<int, string> $keys
+     *
+     * @return array<int|string, string>
+     */
+    public function dumpKeys(array $keys): array {
+        return $this->dumpResults($keys, $this->pipeline(static function ($pipe) use ($keys): void {
+            foreach ($keys as $key) {
+                $pipe->dump($key);
+            }
+        }));
+    }
+
     public function restoreKeys(string $key, int $ttl, string $value): bool {
-        return (string) $this->restore($key, $ttl, $value) === 'OK';
+        try {
+            return (string) $this->restore($key, $ttl, $value) === 'OK';
+        } catch (ServerException) {
+            return false; // Not a valid dump, phpredis returns false as well.
+        }
     }
 
     /**

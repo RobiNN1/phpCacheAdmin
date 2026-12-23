@@ -139,17 +139,7 @@ class Auth {
      * @return array<string, array{n: int, t: int}>
      */
     private static function decodeAttempts(string $json): array {
-        if ($json === '') {
-            return [];
-        }
-
-        try {
-            $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return [];
-        }
-
-        return is_array($data) ? array_filter($data, static fn (mixed $entry): bool => is_array($entry) && isset($entry['n'], $entry['t'])) : [];
+        return array_filter(Helpers::jsonArray($json) ?? [], static fn (mixed $entry): bool => is_array($entry) && isset($entry['n'], $entry['t']));
     }
 
     /**

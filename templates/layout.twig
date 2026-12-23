@@ -10,8 +10,10 @@
     <script nonce="{{ nonce }}">
         (() => {
             const quiet = (transition) => {
-                transition?.ready.catch(() => {});
-                transition?.finished.catch(() => {});
+                transition?.ready.catch(() => {
+                });
+                transition?.finished.catch(() => {
+                });
             };
 
             quiet(document.activeViewTransition);

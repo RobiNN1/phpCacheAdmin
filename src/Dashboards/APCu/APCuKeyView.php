@@ -39,7 +39,7 @@ trait APCuKeyView {
             Helpers::export(
                 [['key' => $key, 'ttl' => $ttl]],
                 $key,
-                static fn (string $key): string => base64_encode(serialize(apcu_fetch($key)))
+                $this->exportValue(...)
             );
         }
 
@@ -85,6 +85,15 @@ trait APCuKeyView {
             return Helpers::formError(Value::changedMessage());
         }
 
+        if ($old_key !== '' && apcu_exists($old_key)) {
+            $stored = apcu_fetch($old_key);
+            $value = $this->restoreType($value, $stored);
+
+            if ($value === null && $stored !== null) {
+                return Helpers::formError('The value is not valid serialized data, it was not saved.');
+            }
+        }
+
         if ($key === $old_key) {
             apcu_store($key, $value, $expire);
         } elseif (apcu_add($key, $value, $expire)) { // New and renamed keys, it refuses an existing one.
@@ -98,6 +107,26 @@ trait APCuKeyView {
         Http::redirect([], ['view' => 'key', 'key' => $key]);
 
         return true;
+    }
+
+    /**
+     * The form edits everything as text, so the edited value gets the type of the stored one back. The application would otherwise
+     * read a string instead of e.g. an array. Null when an array or an object cannot be read.
+     */
+    private function restoreType(string $value, mixed $stored): mixed {
+        if (is_array($stored) || is_object($stored)) {
+            $data = @unserialize($value, ['allowed_classes' => false]);
+
+            return is_array($data) || is_object($data) ? $data : null;
+        }
+
+        return match (true) {
+            is_int($stored) && (string) (int) $value === $value => (int) $value,
+            is_float($stored) && is_numeric($value) => (float) $value,
+            is_bool($stored) && in_array($value, ['', '0', '1'], true) => (bool) $value,
+            $stored === null && $value === '' => null,
+            default => $value,
+        };
     }
 
     /**

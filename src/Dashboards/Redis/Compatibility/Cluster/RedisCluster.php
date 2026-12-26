@@ -58,9 +58,41 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         }
 
         $this->nodes = $this->_masters();
+        $this->selectDatabase((int) ($this->server['database'] ?? 0));
 
         if ($this->supportsVectorSets()) {
             $this->data_types[Redis::REDIS_VECTORSET] = 'vectorset';
+        }
+    }
+
+    /**
+     * phpredis has no select() for a cluster, but every node has one connection and that keeps the database.
+     *
+     * @throws DashboardException
+     */
+    private function selectDatabase(int $database): void {
+        if ($database === 0) {
+            return;
+        }
+
+        foreach ($this->nodes as $node) {
+            try {
+                $selected = $this->rawcommand($node, 'SELECT', (string) $database);
+                $error = (string) $this->getLastError();
+            } catch (RedisClusterException $e) {
+                $selected = false;
+                $error = $e->getMessage();
+            }
+
+            if ($selected !== true && str_contains($error, 'not allowed in cluster mode')) {
+                $this->clearLastError(); // Everything is in the database 0.
+
+                return;
+            }
+
+            if ($selected !== true) {
+                throw new DashboardException(sprintf('Database %d cannot be selected in this cluster. %s', $database, $error));
+            }
         }
     }
 

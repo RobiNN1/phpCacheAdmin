@@ -45,7 +45,7 @@
 - **Console** for running Redis commands interactively, with a persistent per-server command history.
 - **PUB/SUB** support to browse channels, subscribe and publish messages.
 - **Metrics** with **health checks** for memory, hit rate, evictions, clients, persistence and replication.
-- **Cluster support**.
+- **Cluster support**, including multiple databases in Valkey >= 9.
 - **Sentinel support**.
 - Supports ACL.
 - Detailed server statistics including command calls, memory usage, uptime, connected clients, and general info.

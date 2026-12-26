@@ -150,14 +150,16 @@ trait RedisTrait {
      *
      * @throws Exception
      */
-    private function getDatabases(): array {
+    public function getDatabases(): array {
         $databases = [];
 
         if (isset($this->servers[$this->current_server]['databases'])) {
             $db_count = (int) $this->servers[$this->current_server]['databases'];
         } else {
-            $config = $this->redis->config('GET', 'databases');
-            $db_count = (int) ($config['databases'] ?? 16);
+            // Only Valkey 9 and newer can have more databases in a cluster.
+            [$option, $default] = $this->is_cluster ? ['cluster-databases', 1] : ['databases', 16];
+            $config = (array) $this->redis->execConfig('GET', $option);
+            $db_count = (int) ($config[$option] ?? $default);
         }
 
         $keyspace = $this->redis->parseSectionData('keyspace');
@@ -177,14 +179,16 @@ trait RedisTrait {
     }
 
     private function dbSelect(): string {
-        if ($this->is_cluster) {
-            return '';
-        }
-
         try {
+            $options = $this->getDatabases();
+
+            if ($this->is_cluster && count($options) < 2) {
+                return '';
+            }
+
             $databases = $this->template->render('components/select', [
                 'id'         => 'db_select',
-                'options'    => $this->getDatabases(),
+                'options'    => $options,
                 'selected'   => Http::get('db', $this->servers[$this->current_server]['database'] ?? 0),
                 'aria_label' => 'Database',
             ]);

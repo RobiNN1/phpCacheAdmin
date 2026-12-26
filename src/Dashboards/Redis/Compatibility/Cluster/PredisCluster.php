@@ -68,9 +68,24 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
             }
         }
 
+        if ((int) ($this->server['database'] ?? 0) !== 0) {
+            $cluster_options['parameters']['database'] = (int) $this->server['database'];
+        }
+
         try {
             parent::__construct($this->server['nodes'], $cluster_options);
-            $this->connect();
+
+            try {
+                $this->connect();
+            } catch (Exception $e) {
+                if (!str_contains($e->getMessage(), 'not allowed in cluster mode')) {
+                    throw $e;
+                }
+
+                unset($cluster_options['parameters']['database']); // Everything is in the database 0.
+                parent::__construct($this->server['nodes'], $cluster_options);
+                $this->connect();
+            }
 
             foreach ($this->server['nodes'] as $node) {
                 $this->nodes[] = new PredisClient('tcp://'.$node, $cluster_options);

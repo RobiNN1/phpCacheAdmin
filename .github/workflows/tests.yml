@@ -204,6 +204,61 @@ jobs:
           PCA_REDIS_0_SENTINELS: '["127.0.0.1:26379","127.0.0.1:26380","127.0.0.1:26381"]'
         run: vendor/bin/phpunit tests/Dashboards/Redis
 
+  tests-valkey:
+    runs-on: ubuntu-latest
+    services:
+      valkey:
+        image: valkey/valkey:latest
+        ports:
+          - 6379:6379
+
+    strategy:
+      fail-fast: true
+      matrix:
+        php: [ '8.2', '8.6' ]
+        stability: [ prefer-stable ]
+
+    name: PHP ${{ matrix.php }} (Valkey)
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Start Valkey Cluster
+        run: |
+          docker run -d --name valkey-cluster -p 7000-7002:7000-7002 valkey/valkey:latest sh -c '
+              for port in 7000 7001 7002; do
+                  mkdir -p /data/$port
+                  valkey-server --port $port --dir /data/$port --cluster-enabled yes --cluster-databases 16 --cluster-announce-ip 127.0.0.1 --protected-mode no --save "" --daemonize yes
+              done
+              tail -f /dev/null'
+          for port in 7000 7001 7002; do
+              timeout 30 sh -c "until docker exec valkey-cluster valkey-cli -p $port ping 2>/dev/null | grep -q PONG; do sleep 0.2; done"
+          done
+          docker exec valkey-cluster valkey-cli --cluster create 127.0.0.1:7000 127.0.0.1:7001 127.0.0.1:7002 --cluster-replicas 0 --cluster-yes
+          for port in 7000 7001 7002; do
+              timeout 30 sh -c "until docker exec valkey-cluster valkey-cli -p $port cluster info | grep -q cluster_state:ok; do sleep 0.2; done"
+          done
+          docker exec valkey-cluster valkey-server --version
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: redis
+          coverage: none
+        env:
+          REDIS_CONFIGURE_OPTS: --enable-redis --enable-redis-igbinary --enable-redis-msgpack --enable-redis-lzf --with-liblzf --enable-redis-zstd --with-libzstd --enable-redis-lz4 --with-liblz4
+          REDIS_LIBS: liblz4-dev, liblzf-dev, libzstd-dev
+
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-interaction --no-progress
+      - name: Execute tests
+        run: vendor/bin/phpunit tests/Dashboards/Redis
+      - name: Execute tests (Cluster)
+        env:
+          PCA_REDIS_0_NODES: '["127.0.0.1:7000","127.0.0.1:7001","127.0.0.1:7002"]'
+        run: vendor/bin/phpunit tests/Dashboards/Redis
+
   tests-minimum:
     runs-on: ubuntu-latest
     services:

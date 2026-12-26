@@ -82,12 +82,12 @@ const query_params = (params) => {
     location.href = url.toString();
 };
 
-const select_and_redirect = (id, param) => {
+const select_and_redirect = (id, param, reset = {}) => {
     const select = document.getElementById(id);
 
     if (select) {
         select.addEventListener('change', e => {
-            query_params({[param]: e.target.value});
+            query_params({[param]: e.target.value, ...reset});
         });
     }
 };
@@ -2149,7 +2149,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-tabs-overflow]').forEach(nav => new TabsOverflow(nav));
 
     select_and_redirect('per_page', 'pp');
-    select_and_redirect('server_select', 'server');
+    select_and_redirect('server_select', 'server', {db: null}); // The other server can have fewer databases.
     select_and_redirect('db_select', 'db');
 
     if (ajax_panels) {

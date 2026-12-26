@@ -69,7 +69,7 @@ abstract class RedisTestCase extends TestCase {
         $this->dashboard = new RedisDashboard(new Template(), $this->client);
 
         if (self::$is_cluster) {
-            $config = ['nodes' => Config::get('redis.0.nodes')];
+            $config = ['nodes' => Config::get('redis.0.nodes'), 'database' => 10]; // Redis ignores it.
         } elseif (self::$is_sentinel) {
             $config = [
                 'sentinels'      => Config::get('redis.0.sentinels'),
@@ -2093,6 +2093,55 @@ abstract class RedisTestCase extends TestCase {
     /**
      * @throws Exception
      */
+    public function testClusterDatabases(): void {
+        if (!self::$is_cluster) {
+            $this->markTestSkipped('Not running in the cluster mode.');
+        }
+
+        $nodes = Config::get('redis.0.nodes');
+
+        if ((int) ($this->redis->execConfig('GET', 'cluster-databases')['cluster-databases'] ?? 1) < 2) {
+            $this->assertCount(1, $this->dashboard->getDatabases());
+            $this->redis->set('pu-test-cluster-db', 'db0');
+            $this->assertSame('db0', $this->dashboard->connect(['nodes' => $nodes, 'database' => 3])->get('pu-test-cluster-db'));
+
+            return;
+        }
+
+        try {
+            $this->dashboard->connect(['nodes' => $nodes, 'database' => 9999]);
+            $this->fail('A database out of range was selected.');
+        } catch (DashboardException $e) {
+            $this->assertStringContainsString('out of range', $e->getMessage());
+        }
+
+        $second = $this->dashboard->connect(['nodes' => $nodes, 'database' => 3]);
+        $keys = array_map(static fn (int $i): string => 'pu-test-cluster-db-'.$i, range(1, 12));
+
+        try {
+            foreach ($keys as $key) {
+                $second->set($key, 'db3');
+            }
+
+            $this->assertSame(12, $second->databaseSize());
+            $this->assertEqualsCanonicalizing($keys, $second->scanKeys('pu-test-cluster-db-*', 100));
+            $this->assertSame(0, $this->redis->databaseSize());
+
+            $this->dashboard->redis = $second;
+            $this->assertSame('Database 3 (12 keys)', $this->dashboard->getDatabases()[3]);
+
+            Request::setGet('db', 3);
+            $this->assertStringContainsString('pu-test-cluster-db-12', $this->dashboard->dashboard());
+        } finally {
+            $second->flushDatabase();
+        }
+
+        $this->assertSame(0, $second->databaseSize());
+    }
+
+    /**
+     * @throws Exception
+     */
     public function testGetClients(): void {
         $clients = array_values($this->redis->getClients());
 
@@ -2965,6 +3014,11 @@ abstract class RedisTestCase extends TestCase {
         $this->redis->set('pu-ns:cache:page:1', str_repeat('x', 100));
         $this->redis->rpush('pu-ns:queue', 'a');
         $this->redis->set('pu-ns:config', 'x');
+
+        // Valkey can return a few keys in one SCAN, with these they are spread over more of them.
+        for ($i = 0; $i < 100; $i++) {
+            $this->redis->set('pu-other:'.$i, 'x');
+        }
 
         $expected = [
             'cache' => ['count' => 1, 'nested' => true],

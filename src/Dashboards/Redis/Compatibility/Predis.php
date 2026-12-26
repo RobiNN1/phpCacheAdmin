@@ -316,7 +316,11 @@ class Predis extends Client implements RedisCompatibilityInterface {
     }
 
     public function keyEncoding(string $key): string {
-        $encoding = $this->object('encoding', $key);
+        try {
+            $encoding = $this->object('encoding', $key);
+        } catch (ServerException) {
+            return ''; // Dragonfly has no OBJECT.
+        }
 
         return is_string($encoding) ? $encoding : '';
     }
@@ -331,7 +335,11 @@ class Predis extends Client implements RedisCompatibilityInterface {
     }
 
     public function hashFieldExpire(string $key, string $field, int $ttl): bool {
-        $reply = $ttl > 0 ? $this->hexpire($key, $ttl, [$field]) : $this->hpersist($key, [$field]);
+        try {
+            $reply = $ttl > 0 ? $this->hexpire($key, $ttl, [$field]) : $this->hpersist($key, [$field]);
+        } catch (ServerException) {
+            return false; // Dragonfly has no HPERSIST, phpredis returns false as well.
+        }
 
         return $this->hashFieldExpireApplied($reply);
     }

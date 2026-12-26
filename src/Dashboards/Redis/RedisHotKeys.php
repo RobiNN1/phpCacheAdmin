@@ -25,6 +25,10 @@ trait RedisHotKeys {
      * @throws Exception
      */
     private function hotkeysTab(): array {
+        if (!$this->isCommandSupported('OBJECT')) {
+            return ['tab_error' => 'The OBJECT command is not available on your server, so it cannot tell how the keys are used.'];
+        }
+
         try {
             $policy = $this->fieldValues($this->redis->getInfo('memory'), 'maxmemory_policy')[0] ?? '';
             $version = $this->fieldValues($this->redis->getInfo('server'), 'redis_version')[0] ?? '';

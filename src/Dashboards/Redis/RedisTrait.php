@@ -114,6 +114,7 @@ trait RedisTrait {
                 'latency_threshold' => $threshold,
                 'json'              => $this->redis->checkModule('ReJSON'),
                 'vectorset'         => $this->redis->checkModule('vectorset'),
+                'dragonfly'         => $this->isDragonfly(),
             ]),
         ];
     }
@@ -121,7 +122,7 @@ trait RedisTrait {
     /**
      * What the dashboard can do with this server, like the detected features of the Go memcached-manager.
      *
-     * @param array{version: string, policy: string, keys: bool, memory: bool, hash_ttl: bool, latency_threshold: int|null, json: bool, vectorset: bool} $server
+     * @param array{version: string, policy: string, keys: bool, memory: bool, hash_ttl: bool, latency_threshold: int|null, json: bool, vectorset: bool, dragonfly?: bool} $server
      *
      * @return array<int, array{label: string, available: bool, note: string}>
      */
@@ -129,17 +130,22 @@ trait RedisTrait {
         $since = static fn (string $minimum): bool => version_compare($server['version'], $minimum, '>=');
         $lfu = str_contains($server['policy'], 'lfu');
         $threshold = $server['latency_threshold'];
+        $dragonfly = $server['dragonfly'] ?? false;
         $feature = static fn (string $label, bool $available, string $yes, string $no): array => ['label' => $label, 'available' => $available, 'note' => $available ? $yes : $no];
 
         return [
-            $feature('Browsing without touching', $since('7.2'), 'CLIENT NO-TOUCH, viewing keys keeps their LRU/LFU and idle time', 'viewing a key counts as using it, needs 7.2'),
+            $feature('Browsing without touching', $since('7.2') && !$dragonfly, 'CLIENT NO-TOUCH, viewing keys keeps their LRU/LFU and idle time', $dragonfly ? 'viewing a key counts as using it, Dragonfly has no CLIENT NO-TOUCH' : 'viewing a key counts as using it, needs 7.2'),
             $feature('KEYS', $server['keys'], 'small databases are listed at once', 'disabled, the key list always uses SCAN'),
             $feature('Type filter in SCAN', $since('6.0'), 'SCAN TYPE, Redis skips the other types', 'filtered after the scan, needs 6.0'),
             $feature('Key sizes', $server['memory'], 'MEMORY USAGE, in the key list, namespaces and Analysis', 'MEMORY is disabled or needs 4.0'),
-            $feature('Hot keys by use', $lfu, 'OBJECT FREQ under '.$server['policy'], 'ranked by idle time, an LFU maxmemory-policy counts the accesses'),
+            $feature('Hot keys by use', $lfu, 'OBJECT FREQ under '.$server['policy'], $dragonfly ? 'Dragonfly has no OBJECT' : 'ranked by idle time, an LFU maxmemory-policy counts the accesses'),
             $feature('Hash field TTL', $server['hash_ttl'], 'HTTL, per field in the key view', 'needs 7.4'),
-            $feature('Latency percentiles', $since('7.0'), 'INFO latencystats in the Latency tab', 'needs 7.0'),
-            $feature('Latency monitor', $threshold !== null && $threshold > 0, 'events over '.$threshold.' ms', $threshold === null ? 'CONFIG is not allowed' : 'off, set the threshold in the Latency tab'),
+            $feature('Latency percentiles', $since('7.0') && !$dragonfly, 'INFO latencystats in the Latency tab', $dragonfly ? 'Dragonfly tracks only the averages' : 'needs 7.0'),
+            $feature('Latency monitor', $threshold !== null && $threshold > 0, 'events over '.$threshold.' ms', match (true) {
+                $dragonfly => 'Dragonfly has no latency monitor',
+                $threshold === null => 'CONFIG is not allowed',
+                default => 'off, set the threshold in the Latency tab',
+            }),
             $feature('JSON', $server['json'], 'JSON keys, the RedisJSON module', 'the RedisJSON module is not loaded'),
             $feature('Vector sets', $server['vectorset'], 'vector set keys', 'needs 8.0'),
         ];
@@ -367,7 +373,18 @@ trait RedisTrait {
             return null;
         }
 
-        return is_array($config) && is_numeric($config[$directive] ?? null) ? (int) $config[$directive] : null;
+        // Dragonfly returns the names with underscores.
+        $value = is_array($config) ? $config[$directive] ?? $config[str_replace('-', '_', $directive)] ?? null : null;
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function isDragonfly(): bool {
+        try {
+            return isset($this->redis->getInfo('server')['dragonfly_version']);
+        } catch (Exception) {
+            return false;
+        }
     }
 
     /**

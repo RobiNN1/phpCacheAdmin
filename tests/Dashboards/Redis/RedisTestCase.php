@@ -126,6 +126,15 @@ abstract class RedisTestCase extends TestCase {
     /**
      * @throws Exception
      */
+    private function skipOnDragonfly(string $feature): void {
+        if (isset($this->redis->getInfo('server')['dragonfly_version'])) {
+            self::markTestSkipped('Dragonfly has no '.$feature.'.');
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
     private function skipBelowRedis(string $version, string $feature): void {
         $server_version = $this->redis->getInfo('server')['redis_version'] ?? '0';
         // Cluster mode returns one value per node when they are not all the same.
@@ -914,7 +923,7 @@ abstract class RedisTestCase extends TestCase {
 
         $this->assertArrayNotHasKey('permanent', $ttls); // fields that never expire are left out
         $this->assertGreaterThan(0, $ttls['expiring']);
-        $this->assertLessThanOrEqual(100, $ttls['expiring']);
+        $this->assertLessThanOrEqual(101, $ttls['expiring']); // Dragonfly rounds up.
     }
 
     /**
@@ -945,7 +954,7 @@ abstract class RedisTestCase extends TestCase {
         Request::setGet('view', 'key');
         Request::setGet('key', $key);
 
-        $this->assertStringContainsString('1 minute 40 seconds', $this->dashboard->ajax());
+        $this->assertMatchesRegularExpression('/1 minute 4[01] seconds/', $this->dashboard->ajax()); // Dragonfly rounds up.
     }
 
     /**
@@ -962,7 +971,10 @@ abstract class RedisTestCase extends TestCase {
 
         $html = $this->dashboard->ajax();
 
-        $this->assertStringContainsString('Encoding', $html);
+        if ($this->redis->keyEncoding($key) !== '') { // Dragonfly has no OBJECT.
+            $this->assertStringContainsString('Encoding', $html);
+        }
+
         $this->assertStringContainsString('12B', $html); // the size of the value itself
     }
 
@@ -1365,7 +1377,7 @@ abstract class RedisTestCase extends TestCase {
 
             $this->assertSame($expected['type'], $actual['type']);
             $this->assertSame($expected['count'], $actual['count']);
-            $this->assertGreaterThan(0, $actual['size']);
+            $this->assertGreaterThanOrEqual(0, $actual['size']); // Dragonfly reports 0 for the shortest ones.
 
             if ($expected['ttl_check'] === 'positive') {
                 $this->assertGreaterThan(0, $actual['ttl']);
@@ -1436,7 +1448,7 @@ abstract class RedisTestCase extends TestCase {
         $analysis = $this->runAnalysis();
 
         $this->assertSame('pu-analysis:zz-blob:huge', $analysis['top_memory'][0]['key']);
-        $this->assertGreaterThan(50000, $analysis['top_memory'][0]['size']);
+        $this->assertGreaterThan(40000, $analysis['top_memory'][0]['size']); // Dragonfly packs the text.
 
         $this->assertSame('pu-analysis:list:big', $analysis['top_length'][0]['key']);
         $this->assertSame(30, $analysis['top_length'][0]['items']);
@@ -1894,7 +1906,7 @@ abstract class RedisTestCase extends TestCase {
      */
     public function testSlowlog(): void {
         $config_key = 'slowlog-log-slower-than';
-        $original_config_value = $this->redis->execConfig('GET', $config_key)[$config_key];
+        $original_config_value = array_values($this->redis->execConfig('GET', $config_key))[0];
 
         $this->redis->resetSlowlog();
         $this->redis->execConfig('SET', $config_key, '0');
@@ -1979,6 +1991,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception|Throwable
      */
     public function testLatencyMonitorRecordsAnEvent(): void {
+        $this->skipOnDragonfly('latency monitor');
+
         $config_key = 'latency-monitor-threshold';
         $original_config_value = $this->redis->execConfig('GET', $config_key)[$config_key];
 
@@ -2006,6 +2020,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testDoctorAdvice(): void {
+        $this->skipOnDragonfly('DOCTOR');
+
         $this->assertNotEmpty($this->redis->latencyDoctor());
         $this->assertNotEmpty($this->redis->memoryDoctor());
     }
@@ -2014,6 +2030,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testLatencyTab(): void {
+        $this->skipOnDragonfly('latency monitor');
+
         Request::setGet('tab', 'latency');
 
         $rendered = $this->dashboard->dashboard();
@@ -2027,6 +2045,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testLatencyTabSavesTheThreshold(): void {
+        $this->skipOnDragonfly('latency monitor');
+
         $config_key = 'latency-monitor-threshold';
         $original_config_value = $this->redis->execConfig('GET', $config_key)[$config_key];
 
@@ -2638,6 +2658,10 @@ abstract class RedisTestCase extends TestCase {
     public function testConsoleAllowsCommandsThatAreNotBlocked(string $command, string $since): void {
         $this->skipBelowRedis($since, $command);
 
+        if ($command === 'FUNCTION LIST') {
+            $this->skipOnDragonfly($command);
+        }
+
         $this->setCsrfToken();
 
         $response = $this->consoleAjax($command);
@@ -2651,7 +2675,7 @@ abstract class RedisTestCase extends TestCase {
      */
     public static function inspectionCommandProvider(): Iterator {
         yield 'reading the config' => ['CONFIG GET maxmemory', '2.0'];
-        yield 'writing the config' => ['CONFIG SET maxmemory 0', '2.0'];
+        yield 'writing the config' => ['CONFIG SET slowlog-max-len 128', '2.2'];
         yield 'looking for a script' => ['SCRIPT EXISTS e0e1f9fabfc9d4800c877a703b823ac0578ff831', '2.6'];
         yield 'listing modules' => ['MODULE LIST', '4.0'];
         yield 'listing functions' => ['FUNCTION LIST', '7.0'];
@@ -3118,6 +3142,33 @@ abstract class RedisTestCase extends TestCase {
         $this->assertEqualsWithDelta(75.0, $data['keyspace']['recent'], 0.001);
     }
 
+    /**
+     * @throws Exception
+     */
+    public function testDragonfly(): void {
+        if (!isset($this->redis->getInfo('server')['dragonfly_version'])) {
+            $this->markTestSkipped('Not running on Dragonfly.');
+        }
+
+        $this->redis->set('pu-df:key', 'value');
+        $this->assertSame('', $this->redis->keyEncoding('pu-df:key'));
+        $this->assertTrue($this->redis->checkModule('ReJSON'));
+        $this->assertStringStartsWith('Dragonfly ', $this->callPrivate($this->dashboard, 'getVersionAndMode', $this->redis->getInfo('server'))[0]);
+        $this->assertIsInt($this->callPrivate($this->dashboard, 'configValue', 'slowlog-max-len'));
+        $this->assertArrayHasKey('tab_error', $this->callPrivate($this->dashboard, 'hotkeysTab'));
+
+        Request::get(['db' => 10, 'tab' => 'latency']);
+        $this->assertStringContainsString('Dragonfly has no latency monitor', $this->dashboard->dashboard());
+
+        // KEYS stops at its limit, every key has to be listed.
+        for ($i = 0; $i < 9000; $i++) {
+            $this->redis->set('pu-df:many:'.$i, 'x');
+        }
+
+        Request::get(['db' => 10]);
+        $this->assertCount(9001, array_unique($this->dashboard->getAllKeys()));
+    }
+
     public function testServerFeatures(): void {
         $server = ['version' => '6.2.0', 'policy' => 'noeviction', 'keys' => true, 'memory' => true, 'hash_ttl' => false, 'latency_threshold' => 0, 'json' => false, 'vectorset' => false];
         $available = fn (array $server): array => array_column($this->dashboard->serverFeatures($server), 'available', 'label');
@@ -3127,6 +3178,11 @@ abstract class RedisTestCase extends TestCase {
         $this->assertTrue($old['Type filter in SCAN']);
         $this->assertFalse($old['Hot keys by use']);
         $this->assertFalse($old['Latency monitor']);
+
+        $dragonfly = $available(['version' => '7.4.0', 'dragonfly' => true] + $server);
+        $this->assertFalse($dragonfly['Browsing without touching']);
+        $this->assertFalse($dragonfly['Latency percentiles']);
+        $this->assertTrue($dragonfly['Type filter in SCAN']);
 
         $new = $available(['version' => '8.0.0', 'policy' => 'allkeys-lfu', 'hash_ttl' => true, 'latency_threshold' => 100, 'json' => true, 'vectorset' => true] + $server);
         $this->assertNotContains(false, $new);
@@ -3202,6 +3258,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testBrowsingDoesNotTouchKeys(): void {
+        $this->skipOnDragonfly('CLIENT NO-TOUCH');
+
         $version = (string) ($this->redis->getInfo('server')['redis_version'] ?? '0');
 
         if (self::$is_cluster || version_compare($version, '7.2.0', '<')) {
@@ -3229,6 +3287,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testPipelineAccessMode(): void {
+        $this->skipOnDragonfly('OBJECT');
+
         $this->redis->set('pu-access', 'x');
 
         $info = $this->redis->pipelineKeys(['pu-access'], true)['pu-access'];
@@ -3309,6 +3369,8 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception
      */
     public function testHotKeysTab(): void {
+        $this->skipOnDragonfly('OBJECT');
+
         for ($i = 0; $i < 10; $i++) {
             $this->redis->set('pu-hot:item:'.$i, 'x');
         }
@@ -3346,7 +3408,7 @@ abstract class RedisTestCase extends TestCase {
      */
     public function testSizeOfKeysOnEveryNode(): void {
         foreach (range(1, 12) as $i) {
-            $this->redis->set('pu-size-'.$i, 'value');
+            $this->redis->set('pu-size-'.$i, str_repeat('value', 10)); // Dragonfly reports 0 for the shortest ones.
             $this->assertGreaterThan(0, $this->redis->size('pu-size-'.$i));
         }
     }

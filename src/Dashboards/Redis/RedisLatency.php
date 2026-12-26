@@ -42,6 +42,7 @@ trait RedisLatency {
 
         return [
             'latency' => [
+                'monitor'       => !$this->isDragonfly(),
                 'threshold'     => $threshold,
                 'has_config'    => $this->configValue('latency-monitor-threshold') !== null,
                 'events'        => $events,

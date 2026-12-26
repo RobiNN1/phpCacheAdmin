@@ -490,6 +490,22 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
     }
 
     /**
+     * Dragonfly sends the names as status replies, phpredis turns those into true without the option.
+     *
+     * @throws RedisException
+     */
+    protected function moduleList(): mixed {
+        $literal = $this->getOption(self::OPT_REPLY_LITERAL);
+        $this->setOption(self::OPT_REPLY_LITERAL, true);
+
+        try {
+            return $this->rawcommand('MODULE', 'LIST');
+        } finally {
+            $this->setOption(self::OPT_REPLY_LITERAL, $literal);
+        }
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      *
      * @throws RedisException

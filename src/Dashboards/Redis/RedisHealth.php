@@ -192,7 +192,7 @@ trait RedisHealth {
      * @return array<string, mixed>
      */
     private function clientsCheck(array $clients, array $stats): array {
-        [$connected, $max, $node] = $this->fullestNode($clients, 'connected_clients', 'maxclients');
+        [$connected, $max, $node] = $this->fullestNode($clients, 'connected_clients', isset($clients['max_clients']) ? 'max_clients' : 'maxclients'); // Dragonfly has the first one.
         $blocked = (int) ($clients['blocked_clients'] ?? 0);
         $rejected = (int) ($stats['rejected_connections'] ?? 0);
         $utilization = $max > 0 ? ($connected / $max) * 100 : 0;
@@ -276,6 +276,12 @@ trait RedisHealth {
         $aof_enabled = $this->fieldMax($persistence, 'aof_enabled') > 0;
         $last_save = $this->fieldMax($persistence, 'rdb_last_save_time');
         $changes = $this->fieldMax($persistence, 'rdb_changes_since_last_save');
+
+        // Dragonfly has its own names, and the time of the start until the first save.
+        if (isset($persistence['last_saved_file'])) {
+            $last_save = $persistence['last_saved_file'] !== '' ? $this->fieldMax($persistence, 'last_success_save') : 0;
+            $changes = $this->fieldMax($persistence, 'rdb_changes_since_last_success_save');
+        }
 
         $detail = 'AOF '.($aof_enabled ? 'enabled' : 'disabled').', RDB ';
         $detail .= $last_save > 0 ? 'saved '.Format::timeDiff($last_save) : 'never saved';

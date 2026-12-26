@@ -29,6 +29,11 @@ trait RedisKeysList {
     private int $namespace_batch = 100_000;
 
     /**
+     * KEYS of Dragonfly silently leaves out the rest (--keys_output_limit).
+     */
+    private int $dragonfly_keys_limit = 8192;
+
+    /**
      * COUNT of one SCAN call, small enough to block the server only for a few milliseconds.
      */
     private int $scan_count = 5000;
@@ -64,7 +69,7 @@ trait RedisKeysList {
         }
 
         $scansize = (int) (Config::get('redisoptions.scansize') ?? 1000);
-        $limit = $all ? PHP_INT_MAX : $scansize;
+        $limit = $all || !$this->isScanLimited() ? PHP_INT_MAX : $scansize;
         $count = max(1, min($scansize, $this->scan_count));
 
         if ($matcher === null && !$filters->active()) {
@@ -278,6 +283,15 @@ trait RedisKeysList {
      * @throws Exception
      */
     private function usesScan(): bool {
+        return $this->isScanLimited() || ($this->isDragonfly() && $this->redis->databaseSize() > $this->dragonfly_keys_limit);
+    }
+
+    /**
+     * Only a part of the keys is listed, a smaller database is always read whole.
+     *
+     * @throws Exception
+     */
+    private function isScanLimited(): bool {
         $scan_threshold = Config::get('redisoptions.scanthreshold', 100_000);
 
         return Config::get('redisoptions.scansize') !== null || $this->redis->databaseSize() > $scan_threshold || !$this->isCommandSupported('KEYS');

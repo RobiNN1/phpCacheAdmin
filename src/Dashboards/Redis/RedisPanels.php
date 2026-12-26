@@ -111,7 +111,7 @@ trait RedisPanels {
      */
     private function getVersionAndMode(array $server_info): array {
         // Nodes of a cluster can differ, e.g. during an upgrade.
-        foreach (['redis_version', 'valkey_version', 'executable', 'redis_mode', 'server_mode'] as $field) {
+        foreach (['redis_version', 'valkey_version', 'dragonfly_version', 'executable', 'redis_mode', 'server_mode'] as $field) {
             if (is_array($server_info[$field] ?? null)) {
                 $server_info[$field] = implode(', ', array_unique($server_info[$field]));
             }
@@ -120,6 +120,9 @@ trait RedisPanels {
         if (isset($server_info['valkey_version'])) {
             $version = 'Valkey '.$server_info['valkey_version'].' (Redis '.($server_info['redis_version'] ?? 'N/A').')';
             $mode = $server_info['server_mode'] ?? null;
+        } elseif (isset($server_info['dragonfly_version'])) {
+            $version = 'Dragonfly '.str_replace('df-v', '', $server_info['dragonfly_version']).' (Redis '.($server_info['redis_version'] ?? 'N/A').')';
+            $mode = $server_info['redis_mode'] ?? null;
         } elseif (str_contains((strtolower($server_info['executable'] ?? '')), 'keydb')) {
             $version = 'KeyDB '.($server_info['redis_version'] ?? 'N/A');
             $mode = $server_info['redis_mode'] ?? null;
@@ -200,7 +203,8 @@ trait RedisPanels {
 
         $stats_info = $info['stats'];
         $clients_info = $info['clients'];
-        $maxclients = isset($clients_info['maxclients']) ? ' / '.Format::number((int) $clients_info['maxclients']) : '';
+        $maxclients = $clients_info['maxclients'] ?? $clients_info['max_clients'] ?? null; // Dragonfly has the second one.
+        $maxclients = $maxclients !== null ? ' / '.Format::number((int) $maxclients) : '';
 
         return [
             'title' => 'Stats',

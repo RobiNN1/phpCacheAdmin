@@ -57,7 +57,7 @@ $faqs = [
     ],
     [
         'Does phpCacheAdmin support Redis Cluster, Sentinel and ACL like Redis Commander?',
-        'Yes, all three. Both tools connect to Redis Cluster and Sentinel setups and authenticate with an ACL username and password. phpCacheAdmin works with both the phpredis extension and the bundled Predis client, and also with Redis-compatible servers such as Valkey and KeyDB.',
+        'Yes, all three. Both tools connect to Redis Cluster and Sentinel setups and authenticate with an ACL username and password. phpCacheAdmin works with both the phpredis extension and the bundled Predis client, and also with Redis-compatible servers such as Valkey, KeyDB and Dragonfly. In a Valkey 9 cluster you can also switch between its databases.',
     ],
     [
         'Can I watch what Redis is doing in real time?',

@@ -11,6 +11,7 @@ require __DIR__.'/_header.php';
 $comparison = [
     ['Modern PHP support', 'Built for PHP 8.2+', 'Aging codebase'],
     ['Redis Cluster', true, false],
+    ['Multiple databases in a cluster (Valkey 9)', true, false],
     ['Redis Sentinel', true, false],
     ['Redis ACL (username + password)', true, 'Password (AUTH) only'],
     ['Large databases', 'SCAN engine, millions of keys', 'KEYS-based, can exhaust memory'],
@@ -50,8 +51,8 @@ $faqs = [
         'phpCacheAdmin is the top-ranked phpRedisAdmin alternative on AlternativeTo. It covers everything phpRedisAdmin does - browsing, editing and deleting keys - and adds Redis Cluster, ACL, a Slowlog inspector, Pub/Sub monitoring, a command console and dashboards for Memcached, OPCache, APCu and Realpath cache.',
     ],
     [
-        'Does phpCacheAdmin support Redis 8 Vector Sets and Valkey?',
-        'Yes. phpCacheAdmin supports every Redis data type including Vector Sets introduced in Redis 8, plus Stream consumer groups with their consumers, pending entries and lag. It also works with Redis-compatible servers such as Valkey and KeyDB.',
+        'Does phpCacheAdmin support Redis 8 Vector Sets, Valkey and Dragonfly?',
+        'Yes. phpCacheAdmin supports every Redis data type including Vector Sets introduced in Redis 8, plus Stream consumer groups with their consumers, pending entries and lag. It also works with Redis-compatible servers such as Valkey, KeyDB and Dragonfly, including multiple databases in a Valkey 9 cluster.',
     ],
     [
         'Do I need to migrate my Redis data?',
@@ -153,12 +154,12 @@ echo ld_json(breadcrumb_schema('phpRedisAdmin Alternative', $canonical_url));
 
                 <div>
                     <h3 class="text-lg font-semibold text-redis mb-2">2. Native Redis Cluster, Sentinel & ACL Support</h3>
-                    <p class="text-body dark:text-gray-400">Enterprise setups require proper security and scaling. phpCacheAdmin natively supports Redis Clusters, Sentinel and Access Control Lists (ACL), allowing you to manage production environments securely.</p>
+                    <p class="text-body dark:text-gray-400">Enterprise setups require proper security and scaling. phpCacheAdmin natively supports Redis Clusters, Sentinel and Access Control Lists (ACL), allowing you to manage production environments securely. In a Valkey 9 cluster you can also switch between its databases.</p>
                 </div>
 
                 <div>
                     <h3 class="text-lg font-semibold text-redis mb-2">3. Redis 8 Ready: Vector Sets & Stream Groups</h3>
-                    <p class="text-body dark:text-gray-400">phpCacheAdmin keeps up with Redis itself. Browse and edit every data type including Vector Sets introduced in Redis 8, and inspect Stream consumer groups with their consumers, pending entries and lag. Values can be shown formatted, raw or as a hex dump. It also works with Valkey and KeyDB.</p>
+                    <p class="text-body dark:text-gray-400">phpCacheAdmin keeps up with Redis itself. Browse and edit every data type including Vector Sets introduced in Redis 8, and inspect Stream consumer groups with their consumers, pending entries and lag. Values can be shown formatted, raw or as a hex dump. It also works with Valkey, KeyDB and Dragonfly.</p>
                 </div>
 
                 <div>

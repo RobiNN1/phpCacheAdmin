@@ -156,9 +156,9 @@ require_once __DIR__.'/_header.php';
                             'Interactive Slowlog inspector for performance debugging',
                             'Connected clients with idle time, memory and last command &mdash; disconnect any of them',
                             'Real-time Pub/Sub channel monitoring and message publishing',
-                            'Native Redis Cluster and Sentinel support',
+                            'Native Redis Cluster and Sentinel support, including multiple databases in a Valkey 9 cluster',
                             'Secure connections via ACL (Access Control List)',
-                            'Works with Valkey and KeyDB',
+                            'Works with Valkey, KeyDB and Dragonfly',
                             'Performance-optimized key retrieval using SCAN engine',
                             'Quick toggle between multiple configured instances',
                             'Add, edit and test servers right in the UI with the optional settings modal',
@@ -504,6 +504,10 @@ require_once __DIR__.'/_header.php';
                 [
                     'Does phpCacheAdmin require a database?',
                     'No external database like MySQL is needed. It communicates directly with your caching servers. Historical metrics are saved locally using PHP\'s native SQLite3 extension.',
+                ],
+                [
+                    'Does it work with Valkey, KeyDB and Dragonfly?',
+                    'Yes. Add them the same way as a Redis server. A Valkey 9 cluster can have multiple databases, and you can switch between them just like on a single server. Dragonfly lacks a few Redis commands, so hot keys, key encoding, vector sets, latency events with percentiles and the LATENCY / MEMORY DOCTOR advice are not available there. Browsing and editing keys, JSON, Slowlog, the profiler and the console work as usual.',
                 ],
                 [
                     'Can I manage multiple servers simultaneously?',

@@ -101,8 +101,8 @@ trait RedisTypes {
                 $member = (string) Http::get('range', '', true);
                 // phpredis returns false and Predis null for a missing member.
                 $score = $member !== '' ? $this->redis->zScore($key, $member) : false;
-                $value = is_numeric($score) ? $member : '';
-                $score = is_numeric($score) ? (float) $score : 0;
+                $value = is_scalar($score) && $score !== false ? $member : '';
+                $score = $value !== '' ? $this->zsetScore((string) $score) : 0;
                 break;
             case 'hash':
                 $hash_key = (string) Http::get('hash_key', '', true);
@@ -210,7 +210,7 @@ trait RedisTypes {
                 $this->redis->hSet($key, $options['hash_key'], $value);
                 $this->checkWrite();
 
-                if ($old_field !== (string) $options['hash_key'] && $this->redis->hExists($key, $old_field)) {
+                if (isset($_GET['hash_key']) && $old_field !== (string) $options['hash_key'] && $this->redis->hExists($key, $old_field)) {
                     $this->redis->hDel($key, $old_field);
                 }
 
@@ -263,6 +263,17 @@ trait RedisTypes {
                 $this->redis->persist($key);
             }
         }
+    }
+
+    /**
+     * PHP does not read "inf" as a number.
+     */
+    private function zsetScore(string $score): float {
+        return match (strtolower(trim($score))) {
+            'inf', '+inf' => INF,
+            '-inf' => -INF,
+            default => (float) $score,
+        };
     }
 
     private function clearWriteError(): void {

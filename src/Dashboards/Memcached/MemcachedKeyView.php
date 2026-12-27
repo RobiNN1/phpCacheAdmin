@@ -143,18 +143,19 @@ trait MemcachedKeyView {
      * @throws MemcachedException
      */
     public function saveKey(): bool {
-        $key = Http::post('key', '');
+        $old_key = (string) Http::get('key', '', true);
+        $key = Value::postedName(Http::post('key', ''), $old_key);
         $expire = Http::post('expire', 0);
-        $old_key = Http::post('old_key', '');
         $checksum = Http::post('checksum', '');
         $flags = $this->usesExtension() ? 0 : max(0, min(Http::post('flags', 0), 4_294_967_295));
-        $value = Value::converter(Http::post('value', ''), Http::post('encoder', ''), 'save');
 
         if (preg_match('/^[^\s\x00-\x1f]+$/D', $key) !== 1 || strlen($key) > PHPMem::MAX_KEY_LENGTH) {
             return Helpers::formError(sprintf('The key can have at most %d bytes, without spaces and control characters.', PHPMem::MAX_KEY_LENGTH));
         }
 
-        if ($checksum !== '' && $checksum !== $this->valueChecksum($old_key)) {
+        $old_item = $checksum !== '' ? $this->memcached->getItem($old_key) : null;
+
+        if ($checksum !== '' && ($old_item === null || $checksum !== Value::checksum($old_item['value']))) {
             return Helpers::formError(Value::changedMessage());
         }
 
@@ -163,6 +164,9 @@ trait MemcachedKeyView {
             return Helpers::formError(Value::existsMessage($key));
         }
 
+        $old_value = $old_item !== null ? MemcachedFlags::decompress($old_item['value'], $old_item['flags']) ?? $old_item['value'] : '';
+        $value = Value::posted(Http::post('value', ''), Value::converter($old_value, Http::get('encoder', 'none'), 'view'));
+        $value = Value::converter($value, Http::post('encoder', ''), 'save');
         $stored = $this->memcached->getItem($key);
 
         if (!$this->memcached->set($key, $value, $expire, $flags)) {
@@ -181,17 +185,6 @@ trait MemcachedKeyView {
         Http::redirect([], ['view' => 'key', 'key' => $key]);
 
         return true;
-    }
-
-    /**
-     * Of the stored value, as the edit form read it, '' when the key is gone.
-     *
-     * @throws MemcachedException
-     */
-    private function valueChecksum(string $key): string {
-        $item = $key !== '' ? $this->memcached->getItem($key) : null;
-
-        return $item !== null ? Value::checksum($item['value']) : '';
     }
 
     /**

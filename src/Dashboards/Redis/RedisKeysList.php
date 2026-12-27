@@ -355,6 +355,9 @@ trait RedisKeysList {
             return '*';
         }
 
+        // A backslash that escapes nothing is a part of the name, e.g. App\Models\User.
+        $search = strtr($search, ['\\\\' => '\\\\', '\\*' => '\\*', '\\?' => '\\?', '\\[' => '\\[', '\\]' => '\\]', '\\' => '\\\\']);
+
         return preg_match('/[*?\[\]]/', $search) === 1 ? $search : '*'.$search.'*';
     }
 

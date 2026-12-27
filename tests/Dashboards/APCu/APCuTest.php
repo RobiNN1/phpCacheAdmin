@@ -96,10 +96,21 @@ final class APCuTest extends TestCase {
      * @param array<string, mixed> $post
      */
     private function saveForm(array $post): bool {
+        // The old name is in the URL, a new key has none.
+        Request::setGet('key', $post['old_key'] ?? '');
+        unset($post['old_key']);
         Request::post(array_merge(['encoder' => 'none', 'expire' => '0'], $post));
         Http::stopRedirect();
 
         return $this->dashboard->saveKey();
+    }
+
+    public function testEditKeepsTheNewlines(): void {
+        apcu_store('pu-newline', "a\nb");
+
+        // A browser sends every newline as CRLF.
+        $this->assertTrue($this->saveForm(['key' => 'pu-newline', 'old_key' => 'pu-newline', 'value' => "a\r\nc", 'checksum' => Value::checksum("a\nb")]));
+        $this->assertSame("a\nc", apcu_fetch('pu-newline'));
     }
 
     public function testNewKeyDoesNotOverwriteAnExistingKey(): void {
@@ -152,7 +163,7 @@ final class APCuTest extends TestCase {
         apcu_store('pu-form-exists', 'original');
         $_SESSION['csrf_token'] = 'pu-test-csrf';
         Request::get(['form' => 'new']);
-        Request::post(['submit' => '', 'csrf_token' => 'pu-test-csrf', 'key' => 'pu-form-exists', 'old_key' => '', 'value' => 'my draft', 'encoder' => 'none', 'expire' => '0']);
+        Request::post(['submit' => '', 'csrf_token' => 'pu-test-csrf', 'key' => 'pu-form-exists', 'value' => 'my draft', 'encoder' => 'none', 'expire' => '0']);
         Http::stopRedirect();
 
         try {
@@ -214,7 +225,7 @@ final class APCuTest extends TestCase {
         ];
 
         $expected = [
-            'pu-test-tree1' => [
+            'pu-test-tree1:' => [
                 'type'     => 'folder',
                 'name'     => 'pu-test-tree1',
                 'path'     => 'pu-test-tree1',

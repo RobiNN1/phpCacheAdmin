@@ -22,8 +22,7 @@ abstract readonly class Metrics {
      * @param array<int, array<string, int|string>> $servers
      */
     public function __construct(array $servers, int $selected) {
-        $server_name = Helpers::getServerTitle($servers[$selected]);
-        $hash = md5($server_name.Config::get('hash', 'pca'));
+        $hash = md5(Helpers::getServerId($servers[$selected]).Config::get('hash', 'pca'));
         $dir = Config::get('metricsdir', __DIR__.'/../../tmp/metrics');
 
         $prefix = strtolower(str_replace('Metrics', '', substr((string) strrchr(static::class, '\\'), 1)));

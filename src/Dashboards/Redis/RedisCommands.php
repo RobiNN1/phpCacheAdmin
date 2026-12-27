@@ -45,7 +45,7 @@ trait RedisCommands {
         $uptime = $info['server']['uptime_in_seconds'] ?? 0;
         $uptime = is_array($uptime) ? (int) min($uptime) : (int) $uptime;
 
-        $server = Helpers::getServerTitle($this->servers[$this->current_server] ?? []);
+        $server = Helpers::getServerId($this->servers[$this->current_server] ?? []);
         $rates = $this->sessionRates('redis_commands_'.md5($server), $counts, $uptime);
 
         return $this->commandsData($stats, $commandstats, $errorstats, $rates) + ['refresh' => 5];

@@ -229,6 +229,21 @@ final class ValueTest extends TestCase {
         $this->assertSame($expected, Value::converter($value, $encoder, 'view'));
     }
 
+    public function testPostedNewlines(): void {
+        $this->assertSame("a\nb", Value::posted("a\r\nb"));
+        $this->assertSame("a\nb", Value::posted("a\r\nb", "x\ny"));
+        $this->assertSame("a\r\nb", Value::posted("a\r\nb", "x\r\ny"));
+        $this->assertSame("a\nb\r\nc\rd", Value::posted("a\r\nb\r\nc\r\nd", "a\nb\r\nc\rd"));
+    }
+
+    public function testPostedName(): void {
+        $this->assertSame("x\ny", Value::postedName('xy', "x\ny"));
+        $this->assertSame("x\0y\xff", Value::postedName("x\u{FFFD}y\u{FFFD}", "x\0y\xff"));
+        $this->assertSame('"a" & <b>', Value::postedName('"a" & <b>', '"a" & <b>'));
+        $this->assertSame('renamed', Value::postedName('renamed', "x\ny"));
+        $this->assertSame('new', Value::postedName('new', ''));
+    }
+
     public function testIsEditable(): void {
         $this->assertTrue(Value::isEditable('plain text, čšž'));
         $this->assertTrue(Value::isEditable("tabs\tand\nnew lines"));

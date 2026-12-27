@@ -56,7 +56,7 @@ final class MemcachedTest extends TestCase {
     }
 
     private function consoleHistoryFile(): string {
-        $name = 'memcached_history_'.md5(Helpers::getServerTitle(Config::get('memcached.0')).Config::get('hash', 'pca')).'.json';
+        $name = 'memcached_history_'.md5(Helpers::getServerId(Config::get('memcached.0')).Config::get('hash', 'pca')).'.json';
 
         return Config::get('tmpdir', dirname(__DIR__, 3).'/tmp').'/console/'.$name;
     }
@@ -829,7 +829,7 @@ final class MemcachedTest extends TestCase {
         ];
 
         $expected = [
-            'pu-test-tree1' => [
+            'pu-test-tree1:' => [
                 'type'     => 'folder',
                 'name'     => 'pu-test-tree1',
                 'path'     => 'pu-test-tree1',
@@ -1197,10 +1197,24 @@ final class MemcachedTest extends TestCase {
      * @throws MemcachedException
      */
     private function saveForm(array $post): bool {
+        // The old name is in the URL, a new key has none.
+        Request::setGet('key', $post['old_key'] ?? '');
+        unset($post['old_key']);
         Request::post(array_merge(['encoder' => 'none', 'expire' => '0'], $post));
         Http::stopRedirect();
 
         return $this->dashboard->saveKey();
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testEditKeepsTheNewlines(): void {
+        $this->memcached->set('pu-newline', "a\nb");
+
+        // A browser sends every newline as CRLF.
+        $this->assertTrue($this->saveForm(['key' => 'pu-newline', 'old_key' => 'pu-newline', 'value' => "a\r\nc", 'checksum' => Value::checksum("a\nb")]));
+        $this->assertSame("a\nc", $this->memcached->getItem('pu-newline')['value'] ?? null);
     }
 
     /**

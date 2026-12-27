@@ -71,7 +71,7 @@ trait ConsoleTrait {
 
     private function consoleHistoryFile(): string {
         $dir = Config::get('tmpdir', __DIR__.'/../../tmp').'/console';
-        $hash = md5(Helpers::getServerTitle($this->servers[$this->current_server]).Config::get('hash', 'pca'));
+        $hash = md5(Helpers::getServerId($this->servers[$this->current_server]).Config::get('hash', 'pca'));
 
         return $dir.'/'.$this->dashboardInfo()['key'].'_history_'.$hash.'.json';
     }

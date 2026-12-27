@@ -1,7 +1,5 @@
 <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <input type="hidden" name="old_key" value="{{ old_key }}">
-    <input type="hidden" name="old_value" value="{{ old_value }}">
     <input type="hidden" name="checksum" value="{{ checksum }}">
 
     {{ include('components/select.twig', {
@@ -42,7 +40,7 @@
     {{ include('components/input.twig', {
         id: 'score',
         label: 'Zset Score',
-        type: 'number',
+        type: (score ~ '') in ['INF', '-INF'] ? 'text' : 'number',
         extra_attr: 'style="display: ' ~ (type == 'zset' ? 'block' : 'none') ~ ';" id="redis_score"',
         value: score,
         attr: 'step="any"',

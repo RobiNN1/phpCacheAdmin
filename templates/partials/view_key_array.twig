@@ -70,7 +70,7 @@
 
                     <form method="post" action="{{ view_url|default('') }}" class="inline">
                         <input type="hidden" name="csrf_token" value="{{ csrf }}">
-                        <input type="hidden" name="{{ types[type].param }}" value="{{ item.key }}">
+                        <input type="hidden" name="item" value="{{ (item.key ~ '')|base64 }}">
                         {% if item.checksum %}
                             <input type="hidden" name="checksum" value="{{ item.checksum }}">
                         {% endif %}

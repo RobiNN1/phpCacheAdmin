@@ -463,4 +463,20 @@ final class HelpersTest extends TestCase {
 
         $this->assertSame(['pu-key'], $deleted);
     }
+
+    public function testNumericFoldersAreNotMixedWithKeys(): void {
+        $keys = array_map(static fn (string $key): array => ['key' => $key], ['user:1', 'user:2', 'user:0:name', 'user:1:x']);
+        $user = array_values(Helpers::keysTree($keys, ':'))[0];
+        $folders = array_filter($user['children'], static fn (array $item): bool => $item['type'] === 'folder');
+
+        $this->assertSame(4, $user['count']);
+        $this->assertCount(4, $user['children']);
+        $this->assertSame(['user:0', 'user:1'], array_column($folders, 'path'));
+    }
+
+    public function testServersWithoutAHostHaveTheirOwnId(): void {
+        $this->assertNotSame(Helpers::getServerId(['path' => '/a.sock']), Helpers::getServerId(['path' => '/b.sock']));
+        $this->assertNotSame(Helpers::getServerId(['nodes' => ['a:1']]), Helpers::getServerId(['nodes' => ['b:1']]));
+        $this->assertSame('Localhost - 127.0.0.1:6379', Helpers::getServerId(['name' => 'Localhost', 'host' => '127.0.0.1', 'port' => 6379]));
+    }
 }

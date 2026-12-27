@@ -245,7 +245,7 @@ final class AuthTest extends TestCase {
             $this->assertStringContainsString('Incorrect', (string) $login->invoke(null, $this->users));
         }
 
-        $this->assertStringContainsString('Too many', $login->invoke(null, $this->users));
+        $this->assertStringContainsString('Too many', (string) $login->invoke(null, $this->users));
 
         unset($_SERVER['REMOTE_ADDR']);
     }

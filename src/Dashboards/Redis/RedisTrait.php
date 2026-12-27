@@ -95,7 +95,7 @@ trait RedisTrait {
      * @throws Exception
      */
     private function detectedFeatures(array $info): array {
-        $version = (string) ($info['server']['redis_version'] ?? '');
+        $version = $this->fieldValues($info['server'] ?? [], 'redis_version')[0] ?? '';
 
         try {
             $threshold = $this->isCommandSupported('CONFIG') ? $this->latencyThreshold() : null;
@@ -107,7 +107,7 @@ trait RedisTrait {
             'version'  => $version,
             'features' => $this->serverFeatures([
                 'version'           => $version,
-                'policy'            => (string) ($info['memory']['maxmemory_policy'] ?? ''),
+                'policy'            => $this->fieldValues($info['memory'] ?? [], 'maxmemory_policy')[0] ?? '',
                 'keys'              => $this->isCommandSupported('KEYS'),
                 'memory'            => $this->isCommandSupported('MEMORY'),
                 'hash_ttl'          => $this->isCommandSupported('HTTL'),

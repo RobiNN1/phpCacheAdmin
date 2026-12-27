@@ -65,7 +65,7 @@ class OPCacheDashboard implements DashboardInterface {
                 return Helpers::getPanelsJson($this->getPanelsData());
             },
             'deleteall' => fn (): string => $this->localOnly(fn (): string => Csrf::protect(
-                static fn (): string => opcache_reset() ? Helpers::alert('Cache has been cleaned.', 'success') : ''
+                static fn (): string => opcache_reset() ? Helpers::alert('Cache has been cleaned.', 'success') : Helpers::alert('The cache was not cleaned, OPcache is disabled or a restart is already pending.', 'error')
             )),
             'delete'    => fn (): string => $this->localOnly(fn (): string => Csrf::protect(
                 static fn (): string => Helpers::deleteKey(static fn (string $key): bool => opcache_invalidate($key, true))

@@ -352,6 +352,29 @@ class Value {
     /**
      * New and renamed keys never overwrite another key.
      */
+    /**
+     * Browsers send every newline as CRLF, a value that had only LF gets it back.
+     */
+    public static function posted(string $value, string $original = ''): string {
+        $unix = static fn (string $text): string => str_replace(["\r\n", "\r"], "\n", $text);
+
+        // Not edited, it can have various newlines.
+        if ($unix($value) === $unix($original)) {
+            return $original;
+        }
+
+        return str_contains($original, "\r\n") ? $value : str_replace("\r\n", "\n", $value);
+    }
+
+    /**
+     * A text field drops newlines and invalid bytes. A name that was left as shown stays the original one.
+     */
+    public static function postedName(string $name, string $original): string {
+        $shown = htmlspecialchars_decode(htmlspecialchars($original, ENT_QUOTES | ENT_SUBSTITUTE), ENT_QUOTES);
+
+        return $name === str_replace(["\r", "\n", "\0"], ['', '', "\u{FFFD}"], $shown) ? $original : $name;
+    }
+
     public static function existsMessage(string $key): string {
         return sprintf('A key named "%s" already exists, it was not overwritten. Choose another name.', $key);
     }

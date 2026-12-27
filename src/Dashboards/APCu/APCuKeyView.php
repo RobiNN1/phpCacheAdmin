@@ -75,18 +75,21 @@ trait APCuKeyView {
      * False when the key was not saved, the form then keeps what was typed.
      */
     public function saveKey(): bool {
-        $key = Http::post('key', '');
+        $old_key = (string) Http::get('key', '', true);
+        $key = Value::postedName(Http::post('key', ''), $old_key);
         $expire = Http::post('expire', 0);
-        $old_key = Http::post('old_key', '');
         $checksum = Http::post('checksum', '');
-        $value = Value::converter(Http::post('value', ''), Http::post('encoder', ''), 'save');
+        $old_exists = $old_key !== '' && apcu_exists($old_key);
+        $stored = $old_exists ? apcu_fetch($old_key) : '';
 
-        if ($checksum !== '' && $checksum !== $this->valueChecksum($old_key)) {
+        if ($checksum !== '' && (!$old_exists || $checksum !== Value::checksum($stored))) {
             return Helpers::formError(Value::changedMessage());
         }
 
-        if ($old_key !== '' && apcu_exists($old_key)) {
-            $stored = apcu_fetch($old_key);
+        $value = Value::posted(Http::post('value', ''), Value::converter(Helpers::mixedToString($stored), Http::get('encoder', 'none'), 'view'));
+        $value = Value::converter($value, Http::post('encoder', ''), 'save');
+
+        if ($old_exists) {
             $value = $this->restoreType($value, $stored);
 
             if ($value === null && $stored !== null) {
@@ -129,13 +132,6 @@ trait APCuKeyView {
             $stored === null && $value === '' => null,
             default => $value,
         };
-    }
-
-    /**
-     * Of the stored value, '' when the key is gone.
-     */
-    private function valueChecksum(string $key): string {
-        return $key !== '' && apcu_exists($key) ? Value::checksum(apcu_fetch($key)) : '';
     }
 
     /**

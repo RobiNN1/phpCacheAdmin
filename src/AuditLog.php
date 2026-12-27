@@ -37,7 +37,7 @@ class AuditLog {
      * @var array<int, string>
      */
     private const FIELDS = [
-        'key', 'old_key', 'hash_key', 'stream_id', 'element', 'member', 'index', 'expire', 'ttl', 'namespace', 'channel',
+        'key', 'hash_key', 'stream_id', 'element', 'member', 'index', 'expire', 'ttl', 'namespace', 'channel',
         'kill_client', 'warmup_path', 'authuser', 'copy_to',
     ];
 
@@ -127,6 +127,8 @@ class AuditLog {
         $details = array_map(strval(...), array_intersect_key(array_filter($_POST, is_scalar(...)), array_flip(self::FIELDS)));
 
         return $details + match ($action) {
+                'submit' => ['old_key' => Http::get('key', '', true)],
+                'deletesub' => ['item' => (string) base64_decode(Http::post('item', ''))],
                 'delete' => ['keys' => self::deletedKeys()],
                 'delete_matching' => ['filters' => array_filter(array_intersect_key($_GET, array_flip(['s', 'match', 'type', 'nf', 'noexp', 'expin', 'idle', 'minsize', 'maxsize'])), is_scalar(...))],
                 'command' => ['command' => self::redact(Http::post('command', ''))],

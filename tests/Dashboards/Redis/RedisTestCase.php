@@ -118,7 +118,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     private function consoleHistoryFile(): string {
-        $name = 'redis_history_'.md5(Helpers::getServerTitle(Config::get('redis.0')).Config::get('hash', 'pca')).'.json';
+        $name = 'redis_history_'.md5(Helpers::getServerId(Config::get('redis.0')).Config::get('hash', 'pca')).'.json';
 
         return Config::get('tmpdir', dirname(__DIR__, 3).'/tmp').'/console/'.$name;
     }
@@ -265,8 +265,10 @@ abstract class RedisTestCase extends TestCase {
      * @throws Throwable
      */
     private function saveData(array $post): bool {
-        // As the edit and add-subkey forms post it, a new key is saved with an empty old_key.
-        Request::post(array_merge(['encoder' => 'none', 'expire' => -1, 'old_value' => '', 'old_key' => $post['key'] ?? ''], $post));
+        // The old name is in the URL, a new key has none.
+        Request::setGet('key', $post['old_key'] ?? $post['key'] ?? '');
+        unset($post['old_key']);
+        Request::post(array_merge(['encoder' => 'none', 'expire' => -1], $post));
 
         Http::stopRedirect();
 
@@ -870,7 +872,9 @@ abstract class RedisTestCase extends TestCase {
         $this->saveData(['rtype' => 'set', 'key' => $key, 'value' => 'member2']);
         $this->assertEqualsCanonicalizing(['member1', 'member2'], $this->dashboard->getAllKeyValues('set', $key));
 
-        $this->saveData(['rtype' => 'set', 'key' => $key, 'value' => 'member2_updated', 'old_value' => 'member2']);
+        Request::setGet('member', 'member2');
+        $this->saveData(['rtype' => 'set', 'key' => $key, 'value' => 'member2_updated']);
+        Request::unsetGet('member');
         $this->assertEqualsCanonicalizing(['member1', 'member2_updated'], $this->dashboard->getAllKeyValues('set', $key));
     }
 
@@ -899,7 +903,9 @@ abstract class RedisTestCase extends TestCase {
         $this->assertEqualsCanonicalizing(['zvalue1', 'zvalue2'], $this->dashboard->getAllKeyValues('zset', $key));
         $this->assertEqualsWithDelta(20.0, $this->redis->zScore($key, 'zvalue2'), PHP_FLOAT_EPSILON);
 
-        $this->saveData(['rtype' => 'zset', 'key' => $key, 'value' => 'zvalue2_updated', 'old_value' => 'zvalue2', 'score' => 30]);
+        Request::setGet('range', 'zvalue2');
+        $this->saveData(['rtype' => 'zset', 'key' => $key, 'value' => 'zvalue2_updated', 'score' => 30]);
+        Request::unsetGet('range');
         $this->assertEqualsCanonicalizing(['zvalue1', 'zvalue2_updated'], $this->dashboard->getAllKeyValues('zset', $key));
         $this->assertEqualsWithDelta(30.0, $this->redis->zScore($key, 'zvalue2_updated'), PHP_FLOAT_EPSILON);
         $this->assertEmpty($this->redis->zScore($key, 'zvalue2'));
@@ -1334,7 +1340,7 @@ abstract class RedisTestCase extends TestCase {
         ];
 
         $expected = [
-            'pu-test-tree1' => [
+            'pu-test-tree1:' => [
                 'type'     => 'folder',
                 'name'     => 'pu-test-tree1',
                 'path'     => 'pu-test-tree1',
@@ -3435,6 +3441,121 @@ abstract class RedisTestCase extends TestCase {
         foreach (range(1, 12) as $i) {
             $this->redis->set('pu-size-'.$i, str_repeat('value', 10)); // Dragonfly reports 0 for the shortest ones.
             $this->assertGreaterThan(0, $this->redis->size('pu-size-'.$i));
+        }
+    }
+
+    /**
+     * As a browser posts the form, with every newline as CRLF.
+     *
+     * @param array<string, string> $query
+     * @param array<string, string> $post
+     *
+     * @throws Exception
+     */
+    private function editItem(string $key, string $stored, array $query, array $post): bool {
+        Request::get($query);
+
+        return $this->saveData(['key' => $key, 'checksum' => Value::checksum($stored)] + array_map(static fn (string $value): string => str_replace("\n", "\r\n", $value), $post));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditKeepsTheNewlines(): void {
+        $this->redis->set('pu-newline', "a\nb");
+        $this->assertTrue($this->editItem('pu-newline', "a\nb", [], ['rtype' => 'string', 'value' => "a\nc"]));
+        $this->assertSame("a\nc", $this->redis->get('pu-newline'));
+
+        $this->redis->set('pu-newline', "a\r\nb");
+        $this->assertTrue($this->editItem('pu-newline', "a\r\nb", [], ['rtype' => 'string', 'value' => "a\nc"]));
+        $this->assertSame("a\r\nc", $this->redis->get('pu-newline'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditOfAMemberWithANewlineReplacesIt(): void {
+        $this->redis->sAdd('pu-newline-set', "x\ny");
+        $this->assertTrue($this->editItem('pu-newline-set', "x\ny", ['member' => "x\ny"], ['rtype' => 'set', 'value' => "x\nz"]));
+        $this->assertSame(["x\nz"], $this->dashboard->getAllKeyValues('set', 'pu-newline-set'));
+
+        $this->redis->zAdd('pu-newline-zset', 1, "x\ny");
+        $this->assertTrue($this->editItem('pu-newline-zset', "x\ny", ['range' => "x\ny"], ['rtype' => 'zset', 'value' => "x\ny", 'score' => '5']));
+        $this->assertSame(["x\ny"], $this->dashboard->getAllKeyValues('zset', 'pu-newline-zset'));
+        $this->assertEqualsWithDelta(5.0, $this->redis->zScore('pu-newline-zset', "x\ny"), PHP_FLOAT_EPSILON);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testEditOfAnEncodedMemberReplacesIt(): void {
+        $this->redis->sAdd('pu-encoded-set', (string) gzcompress('old'));
+        $query = ['member' => (string) gzcompress('old'), 'encoder' => 'gzcompress'];
+
+        $this->assertTrue($this->editItem('pu-encoded-set', (string) gzcompress('old'), $query, ['rtype' => 'set', 'value' => 'new', 'encoder' => 'gzcompress']));
+        $this->assertSame([gzcompress('new')], $this->dashboard->getAllKeyValues('set', 'pu-encoded-set'));
+    }
+
+    /**
+     * A text field drops the newline.
+     *
+     * @throws Exception
+     */
+    public function testEditKeepsAFieldNameWithANewline(): void {
+        $this->redis->hSet('pu-newline-hash', "x\ny", '1');
+
+        $this->assertTrue($this->editItem('pu-newline-hash', '1', ['hash_key' => "x\ny"], ['rtype' => 'hash', 'hash_key' => 'xy', 'value' => '2']));
+        $this->assertSame(["x\ny" => '2'], $this->dashboard->getAllKeyValues('hash', 'pu-newline-hash'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testNewHashFieldKeepsTheOneWithAnEmptyName(): void {
+        $this->redis->hSet('pu-empty-field', '', 'empty');
+
+        $this->assertTrue($this->saveData(['rtype' => 'hash', 'key' => 'pu-empty-field', 'hash_key' => 'new', 'value' => 'value']));
+        $this->assertEqualsCanonicalizing(['' => 'empty', 'new' => 'value'], $this->dashboard->getAllKeyValues('hash', 'pu-empty-field'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testInfiniteScoreSurvivesAnEdit(): void {
+        $this->redis->zAdd('pu-inf', INF, 'member');
+        Request::get(['form' => 'edit', 'key' => 'pu-inf', 'range' => 'member']);
+        $this->assertMatchesRegularExpression('/name="score"\s+type="text"\s+value="INF"/', (string) $this->callPrivate($this->dashboard, 'form'));
+
+        $this->assertTrue($this->editItem('pu-inf', 'member', ['range' => 'member'], ['rtype' => 'zset', 'value' => 'member', 'score' => 'INF']));
+        $this->assertSame(INF, (float) str_ireplace('inf', '1e999', (string) $this->redis->zScore('pu-inf', 'member')));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testDeleteAMemberWithANewline(): void {
+        $_SESSION['csrf_token'] = 'pu-test-csrf';
+        $this->redis->sAdd('pu-delete-item', "x\ny", "\xff\x00", 'other');
+
+        foreach (["x\ny", "\xff\x00"] as $member) {
+            Request::get(['view' => 'key', 'key' => 'pu-delete-item']);
+            Request::post(['deletesub' => '', 'csrf_token' => 'pu-test-csrf', 'item' => base64_encode($member)]);
+            Http::stopRedirect();
+            $this->callPrivate($this->dashboard, 'viewKey');
+        }
+
+        $this->assertSame(['other'], $this->dashboard->getAllKeyValues('set', 'pu-delete-item'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testSearchWithABackslash(): void {
+        $this->redis->set('pu:App\\Models\\User:1', 'value');
+
+        foreach (['App\\Models\\User', 'Models\\', '*App\\Mod*', 'App\\\\Models'] as $search) {
+            Request::get(['s' => $search]);
+            $this->assertCount(1, $this->dashboard->getAllKeys(), $search);
         }
     }
 

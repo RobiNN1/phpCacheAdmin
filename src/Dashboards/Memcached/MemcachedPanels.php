@@ -74,7 +74,7 @@ trait MemcachedPanels {
      */
     private function counterRates(array $info): ?array {
         $counts = array_map(intval(...), array_intersect_key($info, array_flip(self::STAT_COUNTERS)));
-        $server = Helpers::getServerTitle($this->servers[$this->current_server] ?? []);
+        $server = Helpers::getServerId($this->servers[$this->current_server] ?? []);
 
         return $this->sessionRates('memcached_counters_'.md5($server), $counts, (int) ($info['uptime'] ?? 0));
     }

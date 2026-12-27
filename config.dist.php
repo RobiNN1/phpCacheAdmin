@@ -124,7 +124,7 @@ return [
             'save' => static fn (string $value): string => gzencode($value),
         ],
         'gzdeflate' => [
-            'view' => static fn (string $value): ?string => @gzinflate($value) !== false ? gzinflate($value) : null,
+            'view' => static fn (string $value): ?string => !ctype_print($value) && @gzinflate($value) !== false ? gzinflate($value) : null,
             'save' => static fn (string $value): string => gzdeflate($value),
         ],
         'zlib' => [

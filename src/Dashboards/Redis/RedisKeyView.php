@@ -56,7 +56,7 @@ trait RedisKeyView {
 
         $mode = Value::mode();
 
-        $subsearch = (string) Http::get('subsearch', '');
+        $subsearch = (string) Http::get('subsearch', '', true);
 
         $view_data = match ($type) {
             'list', 'zset', 'hash', 'set', 'stream', 'vectorset' => $this->collectionViewData($key, $type, $mode, $subsearch),
@@ -99,15 +99,7 @@ trait RedisKeyView {
             return;
         }
 
-        $subkey = match ($type) {
-            'set' => Http::post('member', ''),
-            'list' => Http::post('index', 0),
-            'zset' => Http::post('range', ''),
-            'hash' => Http::post('hash_key', ''),
-            'stream' => Http::post('stream_id', ''),
-            'vectorset' => Http::post('element', ''),
-            default => null,
-        };
+        $subkey = (string) base64_decode(Http::post('item', ''));
 
         if (!$this->deleteSubKey($type, $key, $subkey, Http::post('checksum', ''))) {
             Helpers::formError('The list changed since you opened it, another item is at that index now. Nothing was removed.');
@@ -319,14 +311,13 @@ trait RedisKeyView {
      * @throws Throwable
      */
     public function saveKey(): bool {
-        $key = Http::post('key', '');
-        $value = Value::converter(Http::post('value', ''), Http::post('encoder', ''), 'save');
-        $old_value = Http::post('old_value', '');
+        $old_key = (string) Http::get('key', '', true);
+        $key = Value::postedName(Http::post('key', ''), $old_key);
         $type = Http::post('rtype', '');
-        $old_key = Http::post('old_key', '');
         $checksum = Http::post('checksum', '');
+        $stored = $checksum !== '' ? $this->storedValue($old_key) : '';
 
-        if ($checksum !== '' && $checksum !== $this->valueChecksum($old_key)) {
+        if ($checksum !== '' && ($stored === null || $checksum !== Value::checksum($stored))) {
             return Helpers::formError(Value::changedMessage());
         }
 
@@ -344,21 +335,24 @@ trait RedisKeyView {
 
         $options = [
             'list_index' => Http::post('index', ''),
-            'zset_score' => (float) Http::post('score', '0'),
-            'hash_key'   => Http::post('hash_key', ''),
+            'zset_score' => $this->zsetScore(Http::post('score', '0')),
+            'hash_key'   => Value::postedName(Http::post('hash_key', ''), (string) Http::get('hash_key', '', true)),
             'hash_ttl'   => Http::post('hash_expire', ''),
             'stream_id'  => Http::post('stream_id', '*'),
-            'element'    => Http::post('element', ''),
+            'element'    => Value::postedName(Http::post('element', ''), (string) Http::get('element', '', true)),
             'ttl'        => Http::post('expire', 0),
         ];
 
-        $items = [[$value, $old_value, $options]];
+        $encoder = Http::post('encoder', '');
+        $value = Value::posted(Http::post('value', ''), Value::converter((string) $stored, Http::get('encoder', 'none'), 'view'));
+        $old_value = (string) Http::get($this->typesTplOptions()[$type]['param'] ?? '', '', true);
+        $items = [[Value::converter($value, $encoder, 'save'), $old_value, $options]];
 
         foreach (in_array($type, self::MULTI_ITEM_TYPES, true) ? $this->moreItems() : [] as $item) {
-            $items[] = [Value::converter($item['value'], Http::post('encoder', ''), 'save'), '', [
+            $items[] = [Value::converter($item['value'], $encoder, 'save'), '', [
                     // An explicit index is for the first item, the others are appended.
                     'list_index' => $options['list_index'] === '-1' ? '-1' : '',
-                    'zset_score' => (float) $item['score'],
+                    'zset_score' => $this->zsetScore($item['score']),
                     'hash_key'   => $item['hash_key'],
                     'stream_id'  => $item['stream_id'] !== '' ? $item['stream_id'] : '*',
                 ] + $options];
@@ -426,7 +420,7 @@ trait RedisKeyView {
             $field = static fn (string $name, string $default): string => is_string($item[$name] ?? null) ? $item[$name] : $default;
 
             $items[] = [
-                'value'     => $item['value'],
+                'value'     => Value::posted($item['value']),
                 'score'     => $field('score', '0'),
                 'hash_key'  => $field('hash_key', ''),
                 'stream_id' => $field('stream_id', '*'),
@@ -446,16 +440,16 @@ trait RedisKeyView {
     }
 
     /**
-     * Of the value the edit form shows (the element of a collection), '' when the key is gone.
+     * As the edit form read it, null when the key is gone.
      *
      * @throws Exception|Throwable
      */
-    private function valueChecksum(string $key): string {
+    private function storedValue(string $key): ?string {
         if ($key === '' || !$this->keyExists($key)) {
-            return '';
+            return null;
         }
 
-        return Value::checksum($this->getKeyValue($this->redis->getKeyType($key), $key)[0]);
+        return (string) $this->getKeyValue($this->redis->getKeyType($key), $key)[0];
     }
 
     /**
@@ -467,14 +461,13 @@ trait RedisKeyView {
         $old_key = (string) Http::get('key', '', true);
         $type = Http::post('rtype', 'string');
         $index = Http::post('index', '');
-        $score = (float) Http::post('score', '0');
+        $score = $this->zsetScore(Http::post('score', '0'));
         $hash_key = Http::post('hash_key', '');
         $expire = Http::post('expire', -1);
         $encoder = Http::get('encoder', 'none');
         $value = Http::post('value', '');
         $stream_id = Http::post('stream_id', '*');
         $checksum = '';
-        $current = null;
 
         // A refused save shows the form again with what was typed.
         $refused = false;
@@ -514,7 +507,6 @@ trait RedisKeyView {
             }
         }
 
-        $old_value = $current !== null ? Value::converter((string) $current[0], $encoder, 'view') : $value;
         $value = $refused ? $value : Value::converter((string) $value, $encoder, 'view'); // What was typed is decoded already.
 
         if (!Value::isEditable($value)) {
@@ -522,19 +514,23 @@ trait RedisKeyView {
         }
 
         $hash_ttl_supported = $this->isCommandSupported('HTTL');
+        $hash_expire = $refused ? Http::post('hash_expire', -1) : -1;
+
+        if (!$refused && $hash_ttl_supported && $hash_key !== '') {
+            $hash_expire = $this->hashFieldTtl($key, (string) $hash_key);
+        }
 
         return $this->template->render('dashboards/redis/form', [
             'key'                => $key,
             'old_key'            => $old_key,
             'value'              => $value,
-            'old_value'          => $old_value,
             'checksum'           => $checksum,
             'types'              => $this->getAllTypes(),
             'type'               => $type,
             'index'              => $index,
             'score'              => $score,
             'hash_key'           => $hash_key,
-            'hash_expire'        => $hash_ttl_supported && $hash_key !== '' ? $this->hashFieldTtl($key, (string) $hash_key) : -1,
+            'hash_expire'        => $hash_expire,
             'hash_ttl_supported' => $hash_ttl_supported,
             'expire'             => $expire,
             'encoders'           => Config::getEncoders(),

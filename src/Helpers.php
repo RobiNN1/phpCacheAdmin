@@ -385,6 +385,18 @@ class Helpers {
         return $name.$host.$port;
     }
 
+    /**
+     * The title alone is the same for servers without a host.
+     *
+     * @param array<string, mixed> $server
+     */
+    public static function getServerId(array $server): string {
+        $title = self::getServerTitle($server);
+
+        // The others keep the id they have always had, their metrics are stored under it.
+        return $title === 'Server' ? $title.($server['path'] ?? '').implode(',', array_filter((array) ($server['nodes'] ?? []), is_scalar(...))) : $title;
+    }
+
     public static function cronjobUrl(string $dashboard, int $server_id): string {
         $https = Http::isHttps();
         $host = Http::server('HTTP_HOST', 'localhost');
@@ -601,6 +613,8 @@ class Helpers {
             $path = '';
 
             foreach ($parts as $i => $part) {
+                // With the separator it cannot be the index of a key.
+                $folder = $part.$separator;
                 $path = $path === '' ? $part : $path.$separator.$part;
 
                 if ($i === $last) {
@@ -610,14 +624,14 @@ class Helpers {
                         ...$key_item,
                     ];
                 } else {
-                    $current[$part] ??= [
+                    $current[$folder] ??= [
                         'type'     => 'folder',
                         'name'     => $part,
                         'path'     => $path,
                         'children' => [],
                         'expanded' => false,
                     ];
-                    $current = &$current[$part]['children'];
+                    $current = &$current[$folder]['children'];
                 }
             }
 

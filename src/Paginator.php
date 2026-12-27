@@ -41,8 +41,8 @@ readonly class Paginator {
      * @return array{page: int, per_page: int, offset: int}
      */
     public static function current(): array {
-        $page = max(1, Http::get('p', 1));
         $per_page = min(1000, max(1, Http::get('pp', 50))); // this is intentionally limited to 1000
+        $page = min(intdiv(PHP_INT_MAX, $per_page * 2), max(1, Http::get('p', 1))); // the offset must stay an integer
 
         return ['page' => $page, 'per_page' => $per_page, 'offset' => $per_page * ($page - 1)];
     }

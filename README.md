@@ -11,6 +11,13 @@
 ![Visitor Badge](https://visitor-badge.laobi.icu/badge?page_id=RobiNN1.phpCacheAdmin)
 ![Docker Pulls](https://img.shields.io/docker/pulls/robinn/phpcacheadmin)
 
+> [!WARNING]
+> phpCacheAdmin is meant to be used locally or on a private network. Do not put it on the public internet, if you do, it is
+> at your own risk. There is no need to: a local copy can also connect to a production server.
+>
+> If you do it anyway, always [secure it properly](#access). AI-powered scanners that search the internet for vulnerable
+> and unprotected tools are widespread now, an open dashboard will not stay unnoticed for long.
+
 ## Features
 
 ### General
@@ -111,6 +118,15 @@ Setting `readonly` on top of that leaves only the read-only parts of the dashboa
 Until users are defined, a notice about it opens on the dashboard. The first user can be set straight from it
 when the web server can write to `config.php`, the password is stored as a `password_hash()` hash and that
 session is logged in right away. Closing the notice hides it for a month, `authwarning => false` turns it off for good.
+
+Files in `tmp/` (metrics, console history) must not be downloadable. The Docker image and Apache (`.htaccess`) refuse them,
+on NGINX add this to the server block, or move `tmpdir` and `metricsdir` out of the web directory:
+
+```nginx
+location ~ /(tmp/|\.) {
+    return 404;
+}
+```
 
 ### Remote servers
 

@@ -22,12 +22,12 @@ trait APCuHealth {
         $info ??= $this->cacheInfo();
         $sma ??= $this->smaInfo();
 
-        return [
+        return array_values(array_filter([
             $this->memoryCheck($sma),
             $this->hitRateCheck($info),
-            $this->fragmentationCheck($sma),
+            isset($sma['block_lists']) ? $this->fragmentationCheck($sma) : null,
             $this->expungesCheck($info),
-        ];
+        ]));
     }
 
     /**

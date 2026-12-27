@@ -21,6 +21,8 @@ use function str_starts_with;
 use function substr_count;
 
 class PHPMem {
+    public const MAX_KEY_LENGTH = 250;
+
     public const VERSION = '2.1.0';
 
     /**
@@ -78,8 +80,14 @@ class PHPMem {
         }
 
         $key = $this->cleanKey($key);
+
+        // The server would read the value as another command.
+        if ($key === '' || strlen($key) > self::MAX_KEY_LENGTH) {
+            return false;
+        }
+
         $value = is_scalar($value) ? (string) $value : serialize($value);
-        $raw = $this->runCommand('set '.$key.' '.max(0, $flags).' '.$expiration.' '.strlen($value)."\r\n".$value);
+        $raw = $this->runCommand('set '.$key.' '.min(max(0, $flags), 4_294_967_295).' '.$expiration.' '.strlen($value)."\r\n".$value);
 
         return str_starts_with($raw, 'STORED');
     }
@@ -90,17 +98,7 @@ class PHPMem {
      * @throws MemcachedException
      */
     public function get(string $key): string|false {
-        if ($this->memcached instanceof Memcached) {
-            $value = $this->memcached->get($key);
-
-            if ($this->memcached->getResultCode() === Memcached::RES_NOTFOUND) {
-                return false;
-            }
-
-            return is_scalar($value) ? (string) $value : serialize($value);
-        }
-
-        if ($this->hasMetaCommands()) {
+        if ($this->memcached instanceof Memcached || $this->hasMetaCommands()) {
             return $this->getItem($key)['value'] ?? false;
         }
 
@@ -147,7 +145,7 @@ class PHPMem {
             $meta = $this->getKeyMeta($key);
 
             return [
-                'value' => $value,
+                'value' => $this->decode($value, (int) ($header[2] ?? 0)),
                 'flags' => (int) ($header[2] ?? 0),
                 'size'  => strlen($value),
                 'exp'   => (int) ($meta['exp'] ?? -1),
@@ -159,11 +157,18 @@ class PHPMem {
 
         $item = $this->parseMetaItem($this->runCommand('mg '.$key.' '.self::ITEM_FLAGS));
 
-        if ($item !== null && $this->memcached instanceof Memcached) {
-            $item['value'] = (string) $this->get($key); // the extension decodes the value
+        if ($item !== null) {
+            $item['value'] = $this->decode($item['value'], $item['flags']);
         }
 
         return $item;
+    }
+
+    /**
+     * Not with Memcached::get(), it would create the stored objects.
+     */
+    private function decode(string $value, int $flags): string {
+        return $this->memcached instanceof Memcached ? MemcachedFlags::decompress($value, $flags) ?? $value : $value;
     }
 
     /**
@@ -634,7 +639,7 @@ class PHPMem {
             return 0;
         }
 
-        return $seconds > 2_592_000 ? $this->serverTime() + $seconds : $seconds;
+        return $seconds > 2_592_000 ? min($this->serverTime() + min($seconds, 2_147_483_647), 2_147_483_647) : $seconds;
     }
 
     /**

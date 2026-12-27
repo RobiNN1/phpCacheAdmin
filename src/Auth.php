@@ -35,9 +35,7 @@ class Auth {
     public static function check(): void {
         Http::securityHeaders();
 
-        $users = self::users();
-
-        if ($users === []) {
+        if (!self::isEnabled()) {
             return;
         }
 
@@ -46,11 +44,12 @@ class Auth {
             return;
         }
 
-        self::login($users);
+        self::login(self::users());
     }
 
     public static function isEnabled(): bool {
-        return self::users() !== [];
+        // Users with a wrong format still close the dashboard.
+        return !empty(Config::get('authusers', []));
     }
 
     public static function showWarning(): bool {
@@ -62,8 +61,22 @@ class Auth {
      */
     public static function user(): ?string {
         $user = $_SESSION['pca_auth_user'] ?? null;
+        $password = is_string($user) ? self::users()[$user] ?? null : null;
 
-        return is_string($user) && isset(self::users()[$user]) ? $user : null;
+        // A changed password ends the sessions.
+        return $password !== null && ($_SESSION['pca_auth_key'] ?? null) === self::sessionKey($password) ? $user : null;
+    }
+
+    public static function openSession(string $user, bool|float|int|string $password): void {
+        Http::startSession();
+        unset($_SESSION['csrf_token']);
+        session_regenerate_id(true);
+        $_SESSION['pca_auth_user'] = $user;
+        $_SESSION['pca_auth_key'] = self::sessionKey($password);
+    }
+
+    private static function sessionKey(bool|float|int|string $password): string {
+        return hash('sha256', 'pca'.$password);
     }
 
     /**
@@ -72,7 +85,7 @@ class Auth {
      * @return array<array-key, scalar>
      */
     private static function users(): array {
-        return array_filter((array) Config::get('authusers', []), is_scalar(...));
+        return array_filter((array) Config::get('authusers', []), static fn (mixed $password): bool => is_scalar($password) && (string) $password !== '');
     }
 
     /**
@@ -82,41 +95,19 @@ class Auth {
         Http::startSession();
 
         if (isset($_POST['pca_logout']) && Csrf::validateToken(Http::post('csrf_token', ''))) {
-            unset($_SESSION['pca_auth_user'], $_SESSION['csrf_token']);
+            unset($_SESSION['pca_auth_user'], $_SESSION['pca_auth_key'], $_SESSION['csrf_token']);
             session_regenerate_id(true);
             Http::redirect();
         }
 
-        $logged_user = $_SESSION['pca_auth_user'] ?? null;
-
-        if (is_string($logged_user) && isset($users[$logged_user])) {
-            return; // Already logged in.
+        if (self::user() !== null) {
+            return;
         }
 
         $error = null;
 
         if (isset($_POST['pca_login'])) {
-            $wait = self::lockedFor();
-
-            if ($wait > 0) {
-                $error = sprintf('Too many failed attempts. Try again in %d seconds.', $wait);
-            } else {
-                $username = (string) Http::post('username', '');
-
-                if (
-                    Csrf::validateToken(Http::post('csrf_token', '')) &&
-                    self::validate($users, $username, (string) Http::post('password', ''))
-                ) {
-                    self::clearAttempts();
-                    unset($_SESSION['csrf_token']);
-                    session_regenerate_id(true);
-                    $_SESSION['pca_auth_user'] = $username;
-                    Http::redirect();
-                }
-
-                self::registerFailure();
-                $error = 'Incorrect username or password.';
-            }
+            $error = self::tryLogin($users);
         }
 
         echo (new Template())->render('login', ['error' => $error]);
@@ -126,13 +117,48 @@ class Auth {
     /**
      * Failed attempts are counted per address in one file.
      */
+    /**
+     * @param array<array-key, scalar> $users
+     */
+    private static function tryLogin(array $users): string {
+        // Not counted, another site could lock out the address.
+        if (!Csrf::validateToken(Http::post('csrf_token', ''))) {
+            return 'The form has expired, try again.';
+        }
+
+        $wait = self::registerAttempt();
+
+        if ($wait > 0) {
+            return sprintf('Too many failed attempts. Try again in %d seconds.', $wait);
+        }
+
+        $username = (string) Http::post('username', '');
+
+        if (self::validate($users, $username, (string) Http::post('password', ''))) {
+            self::clearAttempts();
+            self::openSession($username, $users[$username]);
+            Http::redirect();
+        }
+
+        return 'Incorrect username or password.';
+    }
+
     private static function throttleFile(): string {
         return Config::get('tmpdir', __DIR__.'/../tmp').'/auth_throttle.json';
     }
 
     private static function throttleKey(): string {
         // Hashed so the file does not become a list of addresses.
-        return hash('xxh128', ($_SERVER['REMOTE_ADDR'] ?? 'unknown').Config::get('hash', 'pca'));
+        return hash('xxh128', self::network(Http::server('REMOTE_ADDR', 'unknown')).Config::get('hash', 'pca'));
+    }
+
+    /**
+     * One client has a whole /64 of IPv6 addresses.
+     */
+    private static function network(string $address): string {
+        $bytes = (string) @inet_pton($address);
+
+        return strlen($bytes) === 16 && !str_starts_with($bytes, str_repeat("\0", 10)."\xff\xff") ? bin2hex(substr($bytes, 0, 8)) : $address;
     }
 
     /**
@@ -140,36 +166,6 @@ class Auth {
      */
     private static function decodeAttempts(string $json): array {
         return array_filter(Helpers::jsonArray($json) ?? [], static fn (mixed $entry): bool => is_array($entry) && isset($entry['n'], $entry['t']));
-    }
-
-    /**
-     * @return array<string, array{n: int, t: int}>
-     */
-    private static function readAttempts(): array {
-        $file = self::throttleFile();
-
-        if (!is_file($file)) {
-            return [];
-        }
-
-        $handle = @fopen($file, 'rb');
-
-        if ($handle === false) {
-            return [];
-        }
-
-        try {
-            if (!flock($handle, LOCK_SH)) {
-                return [];
-            }
-
-            $attempts = self::decodeAttempts((string) stream_get_contents($handle));
-            flock($handle, LOCK_UN);
-
-            return $attempts;
-        } finally {
-            fclose($handle);
-        }
     }
 
     /**
@@ -231,31 +227,30 @@ class Auth {
     }
 
     /**
-     * Seconds left before the address may try again, 0 when it may try now.
+     * Counted before the password is verified, parallel requests would get around the limit.
+     *
+     * @return int Seconds to wait, 0 when it may try now.
      */
-    private static function lockedFor(): int {
-        $entry = self::readAttempts()[self::throttleKey()] ?? null;
-
-        if ($entry === null || (int) $entry['n'] < self::MAX_ATTEMPTS) {
-            return 0;
-        }
-
-        $elapsed = time() - (int) $entry['t'];
-
-        return $elapsed < self::LOCKOUT ? self::LOCKOUT - $elapsed : 0;
-    }
-
-    private static function registerFailure(): void {
+    private static function registerAttempt(): int {
         $key = self::throttleKey();
+        $wait = 0;
 
-        self::updateAttempts(static function (array $attempts) use ($key): array {
-            $entry = $attempts[$key] ?? null;
+        self::updateAttempts(static function (array $attempts) use ($key, &$wait): array {
+            $count = (int) ($attempts[$key]['n'] ?? 0);
+            $elapsed = time() - (int) ($attempts[$key]['t'] ?? 0);
 
-            $expired = $entry === null || time() - (int) $entry['t'] > self::ATTEMPT_WINDOW;
-            $attempts[$key] = ['n' => $expired ? 1 : (int) $entry['n'] + 1, 't' => time()];
+            if ($count >= self::MAX_ATTEMPTS && $elapsed < self::LOCKOUT) {
+                $wait = self::LOCKOUT - $elapsed;
+
+                return $attempts;
+            }
+
+            $attempts[$key] = ['n' => $elapsed > self::ATTEMPT_WINDOW ? 1 : $count + 1, 't' => time()];
 
             return $attempts;
         });
+
+        return $wait;
     }
 
     private static function clearAttempts(): void {
@@ -297,14 +292,16 @@ class Auth {
             return false;
         }
 
-        $request_token = $_SERVER['HTTP_X_PCA_TOKEN'] ?? $_GET['token'] ?? '';
+        $request_token = Http::server('HTTP_X_PCA_TOKEN', (string) Http::get('token', '', true));
 
-        if (!is_string($request_token) || !hash_equals($token, $request_token)) {
+        if (!hash_equals($token, $request_token)) {
             return false;
         }
 
         $allowed = ['ajax', 'metrics', 'dashboard', 'server', 'db', 'token'];
         $_GET = array_intersect_key($_GET, array_fill_keys($allowed, true));
+        $_POST = [];
+        $_FILES = [];
 
         return true;
     }

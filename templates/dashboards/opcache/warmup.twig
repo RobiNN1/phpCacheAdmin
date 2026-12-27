@@ -4,7 +4,7 @@
 
         <p class="mb-4 text-xs text-gray-600 dark:text-gray-300">
             Compiles PHP files into OPcache without executing them, so the first request after a deployment or a cache reset does not pay compile cost.
-            Files that are already cached are skipped.
+            Files that are already cached and command line scripts (starting with #!) are skipped.
         </p>
 
         <div class="gap-4 md:grid md:grid-cols-3">
@@ -60,6 +60,9 @@
 
         <div class="py-2 px-4 text-xs text-gray-500 border-t border-gray-200 dark:text-gray-400 dark:border-gray-700">
             <code class="break-all">{{ result.path }}</code>
+            {% if result.skipped > 0 %}
+                ({{ result.skipped|number_format }} command line script{{ result.skipped == 1 ? '' : 's' }} skipped)
+            {% endif %}
         </div>
 
         {% if result.errors is not empty %}

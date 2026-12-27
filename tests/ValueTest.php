@@ -51,6 +51,19 @@ final class ValueTest extends TestCase {
         $this->assertFalse($is_formatted);
     }
 
+    public function testBinaryValueIsShownAsHex(): void {
+        $this->assertStringContainsString('00000000  01 00 00 08', (string) Value::format("\x01\x00\x00\x08")[0]);
+        $this->assertStringContainsString('00000000  ff fe', (string) Value::format("\xff\xfe")[0]);
+
+        [$value, $encoder] = Value::format((string) gzcompress("\x01\x00"));
+        $this->assertStringContainsString('00000000  01 00', (string) $value);
+        $this->assertSame('gzcompress', $encoder);
+
+        $this->assertSame("tabs\tand\r\nnew lines, čšž", (string) Value::format("tabs\tand\r\nnew lines, čšž")[0]);
+        $this->assertSame("\e[31mred\e[0m", (string) Value::format("\e[31mred\e[0m")[0]);
+        $this->assertSame('', (string) Value::format('')[0]);
+    }
+
     public function testHexModeDoesNotDecode(): void {
         [$value, $encoder, $is_formatted] = Value::format(gzcompress('test'), Value::MODE_HEX);
 
@@ -220,6 +233,7 @@ final class ValueTest extends TestCase {
         $this->assertTrue(Value::isEditable('plain text, čšž'));
         $this->assertTrue(Value::isEditable("tabs\tand\nnew lines"));
         $this->assertFalse(Value::isEditable("\x00\x01\xff\xfe"));
+        $this->assertFalse(Value::isEditable("\x01\x00\x08"));
         // Compressed bytes are binary, but the form decompresses them with the converter.
         $this->assertFalse(Value::isEditable((string) gzcompress('text')));
         $this->assertTrue(Value::isEditable((string) gzcompress('text'), 'gzcompress'));

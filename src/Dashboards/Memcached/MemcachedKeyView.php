@@ -150,6 +150,10 @@ trait MemcachedKeyView {
         $flags = $this->usesExtension() ? 0 : max(0, min(Http::post('flags', 0), 4_294_967_295));
         $value = Value::converter(Http::post('value', ''), Http::post('encoder', ''), 'save');
 
+        if (preg_match('/^[^\s\x00-\x1f]+$/D', $key) !== 1 || strlen($key) > PHPMem::MAX_KEY_LENGTH) {
+            return Helpers::formError(sprintf('The key can have at most %d bytes, without spaces and control characters.', PHPMem::MAX_KEY_LENGTH));
+        }
+
         if ($checksum !== '' && $checksum !== $this->valueChecksum($old_key)) {
             return Helpers::formError(Value::changedMessage());
         }
@@ -159,7 +163,16 @@ trait MemcachedKeyView {
             return Helpers::formError(Value::existsMessage($key));
         }
 
-        $this->memcached->set($key, $value, $expire, $flags);
+        $stored = $this->memcached->getItem($key);
+
+        if (!$this->memcached->set($key, $value, $expire, $flags)) {
+            // The server drops the old value when the new one is too big.
+            if ($stored !== null) {
+                $this->memcached->set($key, $stored['value'], max(0, $stored['exp']), $stored['flags']);
+            }
+
+            return Helpers::formError('The key was not saved, the value is probably over the item size limit of the server.');
+        }
 
         if ($old_key !== '' && $old_key !== $key) {
             $this->memcached->delete($old_key);

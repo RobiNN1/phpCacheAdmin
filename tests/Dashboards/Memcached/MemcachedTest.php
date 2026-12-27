@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Tests\Dashboards\Memcached;
 
+use ArrayObject;
 use Iterator;
 use JsonException;
 use PDO;
@@ -1245,6 +1246,40 @@ final class MemcachedTest extends TestCase {
     /**
      * @throws MemcachedException
      */
+    public function testInvalidNameKeepsTheOldKey(): void {
+        $this->memcached->set('pu-invalid-old', 'original');
+
+        foreach (['', 'pu with space', "pu\ttab", str_repeat('x', 251)] as $key) {
+            $this->assertFalse($this->saveForm(['key' => $key, 'old_key' => 'pu-invalid-old', 'value' => 'original']));
+        }
+
+        $this->assertFalse($this->memcached->set(str_repeat('x', 251), 'flush_all'));
+        $this->assertSame('original', $this->memcached->get('pu-invalid-old'));
+
+        $this->memcached->delete('pu-invalid-old');
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testTooBigValueKeepsTheOldKey(): void {
+        $this->memcached->set('pu-too-big', 'original', 500, 7);
+        $value = str_repeat('x', (int) $this->memcached->getServerStats('settings')['item_size_max'] + 1);
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-too-big', 'old_key' => 'pu-too-big', 'value' => $value]));
+        $this->assertFalse($this->saveForm(['key' => 'pu-too-big-new', 'old_key' => 'pu-too-big', 'value' => $value]));
+        $this->assertFalse($this->memcached->exists('pu-too-big-new'));
+
+        $item = $this->memcached->getItem('pu-too-big');
+        $this->assertSame(['original', 7], [$item['value'] ?? null, $item['flags'] ?? null]);
+        $this->assertGreaterThan(400, $item['exp'] ?? null);
+
+        $this->memcached->delete('pu-too-big');
+    }
+
+    /**
+     * @throws MemcachedException
+     */
     public function testEditIsRefusedWhenTheValueChanged(): void {
         $this->memcached->set('pu-edit-changed', 'opened');
         $checksum = Value::checksum('opened');
@@ -1707,5 +1742,53 @@ final class MemcachedTest extends TestCase {
 
         $this->assertCount(1, $keys);
         $this->assertSame('value', $keys[0]['item']['value']);
+    }
+
+    /**
+     * @throws MemcachedException
+     * @throws JsonException
+     */
+    public function testConsoleAjaxBlockedCommandInAValue(): void {
+        $this->setCsrfToken();
+        $this->memcached->set('pu-victim', 'x');
+        putenv('PCA_MEMCACHEDOPTIONS_BLOCKEDCOMMANDS=["delete"]');
+        Config::reset();
+
+        try {
+            $this->assertStringContainsString('not allowed', (string) $this->consoleAjax('ms pu-a 16 !\ndelete pu-victim')['error']);
+            $this->assertStringContainsString('not allowed', (string) $this->consoleAjax('set pu-a 0 0 11\nverbosity 1')['error']);
+            $this->assertSame('x', $this->memcached->get('pu-victim'));
+        } finally {
+            putenv('PCA_MEMCACHEDOPTIONS_BLOCKEDCOMMANDS');
+            $this->memcached->delete('pu-victim');
+        }
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testExtensionDoesNotCreateStoredObjects(): void {
+        if (!extension_loaded('memcached')) {
+            $this->markTestSkipped('The memcached extension is not installed.');
+        }
+
+        $value = serialize(new ArrayObject(['a' => 1]));
+        $this->memcached->set('pu-object', $value, 0, 4);
+
+        $extension = new PHPMem([
+            'host'      => Config::get('memcached.0.host'),
+            'port'      => Config::get('memcached.0.port'),
+            'extension' => true,
+        ]);
+
+        $extension->set('pu-text', str_repeat('text ', 1000));
+
+        $this->assertSame($value, $extension->get('pu-object'));
+        $this->assertSame($value, $extension->getItem('pu-object')['value'] ?? null);
+        $this->assertSame(str_repeat('text ', 1000), $extension->get('pu-text'));
+        $this->assertFalse($extension->get('pu-missing'));
+
+        $this->memcached->delete('pu-object');
+        $this->memcached->delete('pu-text');
     }
 }

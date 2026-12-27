@@ -112,6 +112,45 @@ final class HttpTest extends TestCase {
         $this->assertSame(0, Http::post('test-int-empty', 0));
     }
 
+    public function testServer(): void {
+        $_SERVER['PU_TEST'] = 443;
+        $_SERVER['PU_ARRAY'] = ['x'];
+
+        $this->assertSame('443', Http::server('PU_TEST'));
+        $this->assertSame('default', Http::server('PU_ARRAY', 'default'));
+        $this->assertSame('', Http::server('PU_MISSING'));
+
+        unset($_SERVER['PU_TEST'], $_SERVER['PU_ARRAY']);
+    }
+
+    /**
+     * @return Iterator<string, array{bool, array<string, string>}>
+     */
+    public static function httpsProvider(): Iterator {
+        yield 'none' => [false, []];
+        yield 'on' => [true, ['HTTPS' => 'on']];
+        yield 'off' => [false, ['HTTPS' => 'off']];
+        yield 'empty' => [false, ['HTTPS' => '']];
+        yield 'proxy' => [true, ['HTTP_X_FORWARDED_PROTO' => 'https']];
+        yield 'port' => [true, ['SERVER_PORT' => '443']];
+        yield 'other port' => [false, ['SERVER_PORT' => '80']];
+    }
+
+    /**
+     * @param array<string, string> $values
+     */
+    #[DataProvider('httpsProvider')]
+    public function testIsHttps(bool $expected, array $values): void {
+        $server = $_SERVER;
+        $_SERVER = $values;
+
+        try {
+            $this->assertSame($expected, Http::isHttps());
+        } finally {
+            $_SERVER = $server;
+        }
+    }
+
     /**
      * @return Iterator<string, array{0: bool, 1: string, 2: ?string, 3: ?string}>
      */

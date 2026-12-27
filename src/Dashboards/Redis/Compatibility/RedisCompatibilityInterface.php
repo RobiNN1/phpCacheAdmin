@@ -140,11 +140,6 @@ interface RedisCompatibilityInterface {
     public function vectorEmbedding(string $key, string $element): array;
 
     /**
-     * Alias to a vGetAttr().
-     */
-    public function vectorAttributes(string $key, string $element): string;
-
-    /**
      * Alias to a vAdd().
      *
      * @param array<int, float|string> $vector

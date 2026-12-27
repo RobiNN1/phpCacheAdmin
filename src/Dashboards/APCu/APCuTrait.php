@@ -11,6 +11,7 @@ namespace RobiNN\Pca\Dashboards\APCu;
 use APCUIterator;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\Csrf;
+use RobiNN\Pca\Format;
 use RobiNN\Pca\Helpers;
 use RobiNN\Pca\Http;
 use RobiNN\Pca\KeyNamespaces;
@@ -66,16 +67,25 @@ trait APCuTrait {
     }
 
     /**
-     * Including the block lists, for the fragmentation and the memory map.
+     * Including the block lists, for the fragmentation and the memory map. They are missing when they might not fit in the memory.
      *
      * @return array<string, mixed>
      */
     private function smaInfo(): array {
         if ($this->remote === null) {
-            return apcu_sma_info();
+            return apcu_sma_info(!$this->blocksFit((int) ($this->cacheInfo()['num_entries'] ?? 0), Format::iniSizeToBytes((string) ini_get('memory_limit'))));
         }
 
         return (array) ($this->remote->fetched('apcu')['sma_info'] ?? []);
+    }
+
+    /**
+     * There can be a free block after every key, one takes about 470 bytes in PHP and the rest is needed to work with it.
+     *
+     * @param int $memory_limit In bytes, -1 is unlimited.
+     */
+    public function blocksFit(int $keys, int $memory_limit): bool {
+        return $memory_limit <= 0 || $keys * 700 < $memory_limit - memory_get_usage();
     }
 
     /**
@@ -152,7 +162,7 @@ trait APCuTrait {
                         $value = base64_decode($value);
                         $data = @unserialize($value, ['allowed_classes' => false]);
 
-                        return ($data !== false || $value === serialize(false)) && apcu_store($key, $data, $ttl);
+                        return ($data !== false || $value === serialize(false)) && apcu_store($key, $data, max(0, $ttl));
                     }
                 );
             } else {

@@ -8,7 +8,9 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use Iterator;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Random\RandomException;
 use RobiNN\Pca\Config;
@@ -242,7 +244,7 @@ final class SettingsTest extends TestCase {
      */
     public function testServerEditKeepsUntouchedSecretsAndHiddenOptions(): void {
         $input = $this->unchangedInput();
-        $input['lists']['redis'][0]['port'] = '6380';
+        $input['lists']['redis'][0]['name'] = 'Renamed';
         $input['lists']['redis'][] = ['_index' => null, 'name' => 'Second', 'host' => 'redis2', 'password' => 'pwd2', 'nodes' => ''];
 
         $result = $this->handle($input);
@@ -252,7 +254,7 @@ final class SettingsTest extends TestCase {
         Config::setConfigPath($this->config_file);
 
         $this->assertSame([
-            ['authfile' => '/run/secret', 'host' => '127.0.0.1', 'name' => 'Local', 'password' => 'pu-secret-password', 'port' => 6380],
+            ['authfile' => '/run/secret', 'host' => '127.0.0.1', 'name' => 'Renamed', 'password' => 'pu-secret-password', 'port' => 6379],
             ['host' => 'redis2', 'name' => 'Second', 'password' => 'pwd2'],
         ], Config::get('redis'));
     }
@@ -534,5 +536,68 @@ final class SettingsTest extends TestCase {
 
         $this->config(true, true);
         $this->assertSame(['errors' => ['Read-only mode is enabled in the configuration.']], $this->testConnection('redis', ['host' => '127.0.0.1']));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    #[DataProvider('changedAddressProvider')]
+    public function testStoredPasswordIsNotSentToAnotherAddress(string $field, string $value): void {
+        $input = $this->unchangedInput();
+        $input['lists']['redis'][0][$field] = $value;
+
+        $error = 'the address has changed, enter the password again.';
+        $this->assertSame(['Redis server #1: '.$error], $this->handle($input)['errors'] ?? null);
+
+        Request::setGet('test', '');
+        $response = $this->handle(['list' => 'redis', 'server' => $input['lists']['redis'][0]], $this->dashboards());
+        Request::get([]);
+
+        $this->assertSame(['errors' => ['Redis server: '.$error]], $response);
+        $this->assertFileDoesNotExist($this->settings_file);
+    }
+
+    /**
+     * @return Iterator<string, array{0: string, 1: string}>
+     */
+    public static function changedAddressProvider(): Iterator {
+        yield 'host' => ['host', 'other.example'];
+        yield 'port' => ['port', '6380'];
+        yield 'socket' => ['path', '/tmp/other.sock'];
+        yield 'nodes' => ['nodes', 'other.example:6379'];
+        yield 'sentinels' => ['sentinels', 'other.example:26379'];
+        yield 'ssl' => ['ssl', '{"verify_peer": false}'];
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testPasswordFileCannotBeSetAndStaysWithItsAddress(): void {
+        $input = $this->unchangedInput();
+        $input['lists']['redis'][0]['host'] = 'other.example';
+        $input['lists']['redis'][0]['password'] = 'new';
+        $input['lists']['redis'][] = ['_index' => null, 'host' => 'redis2', 'authfile' => '/etc/passwd'];
+
+        $this->assertSame('Settings saved.', $this->handle($input)['message'] ?? null);
+        $this->assertSame([
+            ['host' => 'other.example', 'name' => 'Local', 'password' => 'new', 'port' => 6379],
+            ['host' => 'redis2'],
+        ], Settings::read($this->settings_file)['redis']);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testPassphraseIsHiddenAndKept(): void {
+        $server = ['host' => '10.0.0.1', 'port' => 6379, 'ssl' => ['cafile' => 'ca.pem', 'passphrase' => 'pu-passphrase']];
+        $this->saved(['redis' => [$server]]);
+
+        $this->assertStringNotContainsString('pu-passphrase', (string) json_encode(Settings::view(), JSON_THROW_ON_ERROR));
+
+        $input = $this->unchangedInput();
+        $input['lists']['redis'][0]['name'] = 'Renamed';
+        $this->assertSame('Settings saved.', $this->handle($input)['message'] ?? null);
+
+        $this->assertSame($server['ssl'], Settings::read($this->settings_file)['redis'][0]['ssl']);
     }
 }

@@ -28,8 +28,17 @@ trait RedisConsole {
         'BLPOP', 'BRPOP', 'BLMOVE', 'BLMPOP', 'BRPOPLPUSH', 'BZPOPMIN', 'BZPOPMAX', 'BZMPOP',
         'XREAD', 'XREADGROUP',
         'EVAL', 'EVALSHA', 'EVAL_RO', 'EVALSHA_RO', 'FCALL', 'FCALL_RO', 'SCRIPT LOAD', 'FUNCTION LOAD',
-        'FUNCTION RESTORE', 'MODULE LOAD', 'MODULE UNLOAD',
+        'FUNCTION RESTORE', 'MODULE LOAD', 'MODULE LOADEX', 'MODULE UNLOAD',
+        'REPLICAOF', 'SLAVEOF', 'ADDREPLICAOF',
+        'KEYDB.CRON', 'TFUNCTION', 'TFCALL', 'TFCALLASYNC', 'RG.PYEXECUTE', 'RG.JEXECUTE',
     ];
+
+    /**
+     * They can write a file anywhere on the server.
+     *
+     * @var array<int, string>
+     */
+    private array $console_blocked_configs = ['DIR', 'DBFILENAME'];
 
     /**
      * Blocked commands covered by a tab, the error points there.
@@ -78,7 +87,7 @@ trait RedisConsole {
 
             $this->storeConsoleCommand(trim($line));
 
-            $blocked = $this->blockedCommand([...$this->console_blocked, ...$this->configuredBlockedCommands('redisoptions')], $args);
+            $blocked = $this->refusedCommand($args);
 
             if ($blocked !== null) {
                 return Helpers::ajaxJson([
@@ -96,6 +105,29 @@ trait RedisConsole {
         } catch (Throwable $e) {
             return Helpers::ajaxJson(['error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * CONFIG SET can change several parameters at once.
+     *
+     * @param array<int, string> $args
+     */
+    private function refusedCommand(array $args): ?string {
+        // Older Redis versions stop reading the name at a null byte.
+        $args = array_map(static fn (string $arg): string => explode("\0", $arg, 2)[0], $args);
+        $blocked = $this->blockedCommand([...$this->console_blocked, ...$this->configuredBlockedCommands('redisoptions')], $args);
+
+        if ($blocked !== null || strtoupper($args[0].' '.($args[1] ?? '')) !== 'CONFIG SET') {
+            return $blocked;
+        }
+
+        foreach (array_chunk(array_slice($args, 2), 2) as [$parameter]) {
+            if (in_array(strtoupper($parameter), $this->console_blocked_configs, true)) {
+                return 'CONFIG SET '.$parameter;
+            }
+        }
+
+        return null;
     }
 
     /**

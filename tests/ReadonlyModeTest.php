@@ -9,6 +9,9 @@ declare(strict_types=1);
 namespace Tests;
 
 use JsonException;
+use ReflectionException;
+use ReflectionMethod;
+use RobiNN\Pca\Admin;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\ReadonlyMode;
 
@@ -139,5 +142,24 @@ final class ReadonlyModeTest extends TestCase {
 
         $this->assertArrayNotHasKey('delete_matching', $_POST);
         $this->assertArrayNotHasKey('change_ttl', $_POST);
+    }
+
+    /**
+     * @throws ReflectionException
+     */
+    public function testReadonlyServerIsFoundInAListWithGaps(): void {
+        putenv('PCA_REDIS_9_HOST=127.0.0.1');
+        putenv('PCA_REDIS_9_READONLY=true');
+        Config::reset();
+        Request::setGet('server', '9');
+
+        try {
+            $server = (new ReflectionMethod(Admin::class, 'currentServer'))->invoke(new Admin(), 'redis');
+
+            $this->assertTrue(ReadonlyMode::enabled($server));
+        } finally {
+            putenv('PCA_REDIS_9_HOST');
+            putenv('PCA_REDIS_9_READONLY');
+        }
     }
 }

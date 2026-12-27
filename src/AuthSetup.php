@@ -111,7 +111,7 @@ class AuthSetup {
             ]);
         }
 
-        self::logIn($user);
+        Auth::openSession($user, $hash);
 
         return self::json(['message' => 'Saved in '.basename($file).'. You are logged in as "'.$user.'".']);
     }
@@ -211,13 +211,6 @@ class AuthSetup {
     /**
      * The password was set right here, so the session continues as that user.
      */
-    private static function logIn(string $user): void {
-        Http::startSession();
-        unset($_SESSION['csrf_token']);
-        session_regenerate_id(true);
-        $_SESSION['pca_auth_user'] = $user;
-    }
-
     private static function snippet(string $user, string $hash): string {
         return "'authusers' => [".PHP_EOL.'    '.var_export($user, true).' => '.var_export($hash, true).','.PHP_EOL.'],';
     }

@@ -110,7 +110,7 @@ class MemcachedDashboard implements DashboardInterface {
                 'deleteall'       => fn (): string => Csrf::protect($this->deleteAllKeys(...)),
                 'delete'          => fn (): string => Csrf::protect(fn (): string => Helpers::deleteKey(fn (string $key): bool => $this->memcached->delete($key))),
             ]);
-        } catch (DashboardException $e) {
+        } catch (DashboardException|MemcachedException $e) {
             return Helpers::ajaxError($e->getMessage());
         }
     }

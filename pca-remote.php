@@ -93,6 +93,16 @@ function blacklist(string $filename): array {
 }
 
 /**
+ * The list of free blocks can have one after every key. Same result as APCuTrait::blocksFit().
+ */
+function blocks_fit(int $keys, string $memory_limit): bool {
+    $units = ['K' => 1024, 'M' => 1024 ** 2, 'G' => 1024 ** 3];
+    $limit = (int) $memory_limit * ($units[strtoupper(substr($memory_limit, -1))] ?? 1);
+
+    return $limit <= 0 || $keys * 700 < $limit - memory_get_usage();
+}
+
+/**
  * @param array<string, mixed> $query 'keys', 'fields=sizes' (only key => size) and 'prefix'.
  *
  * @return array<string, mixed>
@@ -103,12 +113,13 @@ function apcu(array $query): array {
     }
 
     $enabled = apcu_enabled();
+    $info = $enabled ? @apcu_cache_info(true) : false;
 
     $data = [
         'loaded'     => true,
         'version'    => (string) phpversion('apcu'),
-        'cache_info' => $enabled ? @apcu_cache_info(true) : false,
-        'sma_info'   => $enabled ? @apcu_sma_info() : false,
+        'cache_info' => $info,
+        'sma_info'   => $enabled ? @apcu_sma_info(!blocks_fit((int) ($info['num_entries'] ?? 0), (string) ini_get('memory_limit'))) : false,
         'ini'        => array_map(static fn (array $ini): mixed => $ini['local_value'], (array) ini_get_all('apcu')),
     ];
 
@@ -141,7 +152,7 @@ function apcu(array $query): array {
 /**
  * @return array<string, mixed>
  */
-function realpathCache(): array {
+function realpath_cache(): array {
     return [
         'loaded'  => true,
         'size'    => realpath_cache_size(),
@@ -163,7 +174,7 @@ function section(string $section, array $query): ?array {
     return match ($section) {
         'opcache' => opcache(isset($query['scripts'])),
         'apcu' => apcu($query),
-        'realpath' => realpathCache(),
+        'realpath' => realpath_cache(),
         default => null,
     };
 }

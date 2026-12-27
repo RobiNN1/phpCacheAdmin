@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace RobiNN\Pca\Dashboards\Server;
 
 use RobiNN\Pca\Format;
+use RobiNN\Pca\Http;
 
 trait ServerTrait {
     use ServerResources;
@@ -40,7 +41,7 @@ trait ServerTrait {
             'server'     => [
                 'OS'         => PHP_OS.' ('.php_uname('m').')',
                 'Host'       => php_uname('n'),
-                'Web Server' => ($_SERVER['SERVER_SOFTWARE'] ?? 'N/A'),
+                'Web Server' => Http::server('SERVER_SOFTWARE', 'N/A'),
             ],
             'ini_file'   => php_ini_loaded_file() ?: 'None',
             'disabled'   => array_values($disabled),
@@ -53,6 +54,9 @@ trait ServerTrait {
         phpinfo(INFO_GENERAL | INFO_CONFIGURATION | INFO_MODULES);
 
         $phpinfo = preg_replace('%^.*<body>(.*)</body>.*$%ms', '$1', ob_get_clean());
+
+        // Sections of mod_php with SetEnv passwords and the session cookie.
+        $phpinfo = preg_replace('~<h2>(?:Apache Environment|HTTP Headers Information)</h2>\s*<table>.*?</table>~s', '', $phpinfo);
 
         return '<div id="phpinfo">'.$phpinfo.'</div>';
     }

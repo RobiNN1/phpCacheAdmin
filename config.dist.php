@@ -24,7 +24,7 @@ return [
     ],
     'redisoptions' => [
         //'client' => 'predis', // redis or predis. Auto-detected when not set.
-        //'blockedcommands' => ['CONFIG SET', 'CONFIG REWRITE', 'REPLICAOF', 'SLAVEOF', 'MIGRATE', 'RESTORE', 'SAVE'], // Extra commands to refuse in the console.
+        //'blockedcommands' => ['CONFIG SET', 'CONFIG REWRITE', 'MIGRATE', 'RESTORE', 'SAVE'], // Extra commands to refuse in the console.
         'pubsubrefresh' => 5, // In seconds, refresh interval for the Pub/Sub active channels list - default 5
         'pubsubwindow' => 5, // In seconds, how long one Pub/Sub monitor request captures messages (1-10) - default 5
         'scanthreshold' => 100_000, // Use SCAN automatically instead of KEYS when the database has more keys than this, 1000 keys are retrieved - default 100_000

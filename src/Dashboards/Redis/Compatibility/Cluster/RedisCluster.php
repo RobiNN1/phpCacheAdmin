@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace RobiNN\Pca\Dashboards\Redis\Compatibility\Cluster;
 
 use InvalidArgumentException;
-use JsonException;
 use Redis;
 use RedisClusterException;
 use RobiNN\Pca\Dashboards\DashboardException;
@@ -334,21 +333,6 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      */
     public function vectorEmbedding(string $key, string $element): array {
         return $this->supportsVectorSets() ? $this->parseVectorEmbedding($this->vemb($key, $element)) : [];
-    }
-
-    /**
-     * @throws RedisClusterException
-     *
-     * @throws JsonException
-     */
-    public function vectorAttributes(string $key, string $element): string {
-        $attributes = $this->supportsVectorSets() ? $this->vgetattr($key, $element) : false;
-
-        if (is_array($attributes)) {
-            $attributes = json_encode($attributes, JSON_THROW_ON_ERROR);
-        }
-
-        return is_string($attributes) ? $attributes : '';
     }
 
     /**

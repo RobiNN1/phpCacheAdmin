@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace RobiNN\Pca\Dashboards\Redis\Compatibility;
 
 use Exception;
-use JsonException;
 use RedisException;
 use RobiNN\Pca\Dashboards\DashboardException;
 
@@ -301,21 +300,6 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
      */
     public function vectorEmbedding(string $key, string $element): array {
         return $this->supportsVectorSets() ? $this->parseVectorEmbedding($this->vemb($key, $element)) : [];
-    }
-
-    /**
-     * @throws RedisException
-     *
-     * @throws JsonException
-     */
-    public function vectorAttributes(string $key, string $element): string {
-        $attributes = $this->supportsVectorSets() ? $this->vgetattr($key, $element) : false;
-
-        if (is_array($attributes)) {
-            $attributes = json_encode($attributes, JSON_THROW_ON_ERROR);
-        }
-
-        return is_string($attributes) ? $attributes : '';
     }
 
     /**

@@ -94,14 +94,16 @@ trait APCuKeyView {
             }
         }
 
-        if ($key === $old_key) {
-            apcu_store($key, $value, $expire);
-        } elseif (apcu_add($key, $value, $expire)) { // New and renamed keys, it refuses an existing one.
-            if ($old_key !== '') {
-                apcu_delete($old_key);
-            }
-        } else {
+        if ($key !== $old_key && apcu_exists($key)) {
             return Helpers::formError(Value::existsMessage($key));
+        }
+
+        if (!($key === $old_key ? @apcu_store($key, $value, $expire) : @apcu_add($key, $value, $expire))) {
+            return Helpers::formError('The key was not saved, the value probably does not fit in the APCu memory.');
+        }
+
+        if ($old_key !== '' && $key !== $old_key) {
+            apcu_delete($old_key);
         }
 
         Http::redirect([], ['view' => 'key', 'key' => $key]);

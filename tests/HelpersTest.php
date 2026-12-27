@@ -444,4 +444,23 @@ final class HelpersTest extends TestCase {
 
         $this->assertSame([1, 1, 1, 1], array_map(count(...), iterator_to_array(Helpers::exportBatches($keys, 100, 100), false)));
     }
+
+    /**
+     * @throws JsonException
+     */
+    public function testDeleteKeyIgnoresOtherTypes(): void {
+        Request::setPost('delete', json_encode([['a'], 1, base64_encode('pu-key')], JSON_THROW_ON_ERROR));
+
+        $deleted = [];
+
+        Helpers::deleteKey(static function (string $key) use (&$deleted): bool {
+            $deleted[] = $key;
+
+            return true;
+        });
+
+        Request::unsetPost('delete');
+
+        $this->assertSame(['pu-key'], $deleted);
+    }
 }

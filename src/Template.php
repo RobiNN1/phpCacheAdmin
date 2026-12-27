@@ -104,7 +104,8 @@ class Template {
     /**
      * Add a path with templates.
      *
-     * @link https://twig.symfony.com/doc/3.x/api.html#built-in-loaders
+     * @link         https://twig.symfony.com/doc/3.x/api.html#built-in-loaders
+     * @noinspection PhpUnused
      */
     public function addPath(string $namespace, string $path): void {
         $this->paths[$namespace] = $path;

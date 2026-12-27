@@ -90,7 +90,6 @@ class Settings {
             'sentinelpassword' => ['type' => 'secret', 'label' => 'Sentinel password'],
             'databases'        => ['type' => 'int', 'label' => 'Number of databases', 'min' => 1, 'help' => 'Only needed when CONFIG is disabled.'],
             'separator'        => ['type' => 'text', 'label' => 'Tree view separator', 'placeholder' => ':', 'max' => 10, 'raw' => true],
-            'authfile'         => ['type' => 'text', 'label' => 'Password file', 'help' => 'E.g. a Docker secret, used instead of the password.'],
             'ssl'              => ['type' => 'json', 'label' => 'SSL options (JSON)', 'placeholder' => '{"cafile": "ca.pem", "verify_peer": true}'],
             'color'            => ['type' => 'select', 'label' => 'Color', 'options' => self::COLOR_OPTIONS, 'help' => 'Marks the server, e.g. red for production.'],
             'readonly'         => ['type' => 'bool', 'label' => 'Read-only server'],
@@ -138,6 +137,15 @@ class Settings {
         'memcached'     => ['host', 'path'],
         'remoteservers' => ['url'],
     ];
+
+    /**
+     * Where the stored password is sent.
+     *
+     * @var array<int, string>
+     */
+    private const TARGET = ['host', 'port', 'path', 'scheme', 'nodes', 'sentinels', 'sentinelmaster', 'url', 'ssl'];
+
+    private const HIDDEN_PASSPHRASE = '********';
 
     public static function isEnabled(): bool {
         return Config::get('settings', false) === true;
@@ -254,7 +262,16 @@ class Settings {
 
                 foreach (self::SERVERS[$list] as $key => $field) {
                     $value = is_array($server) ? ($server[$key] ?? null) : null;
+
+                    if ($key === 'ssl' && isset($value['passphrase'])) {
+                        $value['passphrase'] = self::HIDDEN_PASSPHRASE;
+                    }
+
                     $row[$key] = $field['type'] === 'secret' ? ($value !== null && $value !== '') : self::formValue($value, $field['type']);
+                }
+
+                if (!empty($server['authfile'])) {
+                    $row['password'] = true;
                 }
 
                 $servers[] = $row;
@@ -295,7 +312,7 @@ class Settings {
             return Helpers::ajaxJson(['errors' => ['Invalid CSRF token.']]);
         }
 
-        $input = Helpers::jsonArray((string) ($_POST['settings'] ?? ''), 16);
+        $input = Helpers::jsonArray(Http::post('settings', ''), 16);
 
         if ($input === null) {
             return Helpers::ajaxJson(['errors' => ['Invalid request.']]);
@@ -544,9 +561,61 @@ class Settings {
             $errors[] = $label.': '.($list === 'remoteservers' ? 'the URL is required.' : 'set a host or a socket path.');
         }
 
+        self::protectSecrets($list, $server, $row, $previous, $label, $errors);
         ksort($server);
 
         return $server;
+    }
+
+    /**
+     * @param array<string, mixed> $server
+     * @param array<string, mixed> $previous
+     */
+    private static function targetChanged(string $list, array $server, array $previous): bool {
+        $ignored = [];
+
+        foreach (array_intersect_key(self::SERVERS[$list], array_flip(self::TARGET)) as $key => $field) {
+            if (($server[$key] ?? null) !== self::normalize($previous[$key] ?? null, $field, '', $ignored)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A stored password must not go to another address.
+     *
+     * @param array<string, mixed> $server
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $previous
+     * @param array<int, string>   $errors
+     */
+    private static function protectSecrets(string $list, array &$server, array $row, array $previous, string $label, array &$errors): void {
+        if (($server['ssl']['passphrase'] ?? null) === self::HIDDEN_PASSPHRASE) {
+            $server['ssl']['passphrase'] = $previous['ssl']['passphrase'] ?? '';
+        }
+
+        if (!self::targetChanged($list, $server, $previous)) {
+            if (is_string($row['password'] ?? null) && $row['password'] !== ($previous['password'] ?? null)) {
+                unset($server['authfile']); // It would win over the new password.
+            }
+
+            return;
+        }
+
+        foreach (self::SERVERS[$list] as $key => $field) {
+            if ($field['type'] !== 'secret' || is_string($row[$key] ?? null)) {
+                continue;
+            }
+
+            if (isset($server[$key]) || ($key === 'password' && isset($server['authfile']))) {
+                $errors[] = $label.': the address has changed, enter the '.strtolower($field['label']).' again.';
+                unset($server[$key]);
+            }
+        }
+
+        unset($server['authfile']);
     }
 
     /**

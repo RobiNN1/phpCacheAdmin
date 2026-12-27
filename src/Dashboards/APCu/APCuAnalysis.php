@@ -44,7 +44,9 @@ trait APCuAnalysis {
      * @return array<string, mixed>
      */
     private function analysisTab(): array {
-        $data = ['memory_map' => $this->memoryMap($this->smaInfo())];
+        $sma = $this->smaInfo();
+        $data = ['memory_map' => $this->memoryMap($sma), 'map_missing' => !isset($sma['block_lists'])];
+        unset($sma);
 
         // Read in chunks, a copy of a big cache takes too much memory.
         $analysis = $this->analyzeKeys($this->entries());
@@ -57,11 +59,14 @@ trait APCuAnalysis {
     }
 
     /**
+     * The free blocks of every segment, everything between them is used.
+     *
      * @param array<string, mixed> $sma
+     * @param int                  $limit Of the shown blocks, the biggest ones. The smallest would be only a blur.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function memoryMap(array $sma): array {
+    public function memoryMap(array $sma, int $limit = 1000): array {
         $segment_size = (int) ($sma['seg_size'] ?? 0);
         $segments = [];
 
@@ -71,62 +76,25 @@ trait APCuAnalysis {
 
         foreach ((array) ($sma['block_lists'] ?? []) as $number => $blocks) {
             $blocks = array_values(array_filter((array) $blocks, static fn (mixed $block): bool => is_array($block) && isset($block['offset'], $block['size'])));
-            usort($blocks, static fn (array $a, array $b): int => $a['offset'] <=> $b['offset']);
-
-            $spans = [];
-            $cursor = 0;
-            $free = 0;
-            $largest = 0;
-
-            foreach ($blocks as $block) {
-                $offset = (int) $block['offset'];
-                $size = (int) $block['size'];
-
-                $spans[] = ['type' => 'used', 'bytes' => $offset - $cursor];
-                $spans[] = ['type' => 'free', 'bytes' => $size];
-
-                $cursor = $offset + $size;
-                $free += $size;
-                $largest = max($largest, $size);
-            }
-
-            $spans[] = ['type' => 'used', 'bytes' => $segment_size - $cursor];
+            usort($blocks, static fn (array $a, array $b): int => $b['size'] <=> $a['size']);
+            $free = (int) array_sum(array_column($blocks, 'size'));
 
             $segments[] = [
                 'segment' => (int) $number,
                 'size'    => $segment_size,
                 'used'    => $segment_size - $free,
                 'free'    => $free,
-                'largest' => $largest,
+                'largest' => (int) ($blocks[0]['size'] ?? 0),
                 'blocks'  => count($blocks),
-                'spans'   => $this->mapSpans($spans, $segment_size),
+                'spans'   => array_map(static fn (array $block): array => [
+                    'bytes'   => (int) $block['size'],
+                    'start'   => round(((int) $block['offset'] / $segment_size) * 100, 4),
+                    'percent' => round(((int) $block['size'] / $segment_size) * 100, 4),
+                ], array_slice($blocks, 0, $limit)),
             ];
         }
 
         return $segments;
-    }
-
-    /**
-     * @param array<int, array<string, int|string>> $spans
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function mapSpans(array $spans, int $segment_size): array {
-        $mapped = [];
-
-        foreach ($spans as $span) {
-            if ((int) $span['bytes'] <= 0) {
-                continue;
-            }
-
-            $mapped[] = [
-                'type'    => $span['type'],
-                'bytes'   => (int) $span['bytes'],
-                'percent' => $this->percent((int) $span['bytes'], $segment_size),
-            ];
-        }
-
-        return $mapped;
     }
 
     /**

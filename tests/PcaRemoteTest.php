@@ -103,6 +103,13 @@ final class PcaRemoteTest extends TestCase {
         $this->assertArrayHasKey('apc.shm_size', $data['ini']);
     }
 
+    public function testApcuBlocksFitInTheMemoryLimit(): void {
+        $this->assertTrue(PcaRemote\blocks_fit(50_000, '256M'));
+        $this->assertFalse(PcaRemote\blocks_fit(600_000, '256M'));
+        $this->assertFalse(PcaRemote\blocks_fit(600_000, '268435456'));
+        $this->assertTrue(PcaRemote\blocks_fit(600_000, '-1'));
+    }
+
     public function testApcuKeysOnlyWithTheFlag(): void {
         $this->skipWithoutApcu();
 

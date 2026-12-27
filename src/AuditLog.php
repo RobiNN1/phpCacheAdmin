@@ -42,6 +42,15 @@ class AuditLog {
     ];
 
     /**
+     * The value follows in CONFIG SET and SENTINEL SET.
+     *
+     * @var array<int, string>
+     */
+    private const PASSWORDS = [
+        'REQUIREPASS', 'MASTERAUTH', 'PRIMARYAUTH', 'AUTH-PASS', 'SENTINEL-PASS', 'TLS-KEY-FILE-PASS', 'TLS-CLIENT-KEY-FILE-PASS',
+    ];
+
+    /**
      * @param array<string, mixed>|null $server
      */
     public static function record(string $dashboard, ?array $server): void {
@@ -55,10 +64,10 @@ class AuditLog {
         $entry = [
                 'time'      => date(DATE_ATOM),
                 'user'      => Auth::user(),
-                'ip'        => $_SERVER['REMOTE_ADDR'] ?? null,
+                'ip'        => Http::server('REMOTE_ADDR') ?: null,
                 'dashboard' => $dashboard,
                 'server'    => $server !== null ? Helpers::getServerTitle($server) : null,
-                'db'        => isset($_GET['db']) ? (int) $_GET['db'] : null,
+                'db'        => isset($_GET['db']) ? Http::get('db', 0) : null,
             ] + $action;
 
         try {
@@ -80,39 +89,35 @@ class AuditLog {
      * @return array<string, mixed>|null
      */
     public static function action(): ?array {
-        // The connection test sends the same request as saving, the next requests of a namespace delete continue it.
-        if (isset($_GET['test']) || (isset($_GET['deletenamespace']) && (string) ($_POST['cursor'] ?? '0') !== '0')) {
-            return null;
-        }
-
-        $name = null;
+        $names = [];
 
         foreach (self::GET_ACTIONS as $action) {
-            // Opening the settings or the auth setup posts nothing, saving them does.
             $saves = !in_array($action, ['settings', 'authsetup'], true) || $_POST !== [];
 
             if (isset($_GET[$action]) && $saves) {
-                $name = $action;
-                break;
+                $names[] = $action === 'settings' && isset($_GET['test']) ? 'settings_test' : $action;
             }
         }
 
-        foreach ($name === null ? self::POST_ACTIONS : [] as $action) {
+        foreach (self::POST_ACTIONS as $action) {
             if (isset($_POST[$action])) {
-                $name = $action;
-                break;
+                $names[] = $action;
             }
         }
 
-        if ($name === null && isset($_FILES['import'])) {
-            $name = 'import';
+        if ($names === [] && isset($_FILES['import'])) {
+            $names[] = 'import';
         }
 
-        if ($name === null) {
+        if ($names === []) {
             return null;
         }
 
-        return ['action' => $name] + array_filter(self::details($name), static fn (mixed $value): bool => !in_array($value, [null, '', []], true));
+        // All of them, one must not hide another.
+        $names = array_values(array_unique($names));
+        $details = array_merge(...array_map(self::details(...), $names));
+
+        return ['action' => implode(', ', $names)] + array_filter($details, static fn (mixed $value): bool => !in_array($value, [null, '', []], true));
     }
 
     /**
@@ -124,7 +129,8 @@ class AuditLog {
         return $details + match ($action) {
                 'delete' => ['keys' => self::deletedKeys()],
                 'delete_matching' => ['filters' => array_filter(array_intersect_key($_GET, array_flip(['s', 'match', 'type', 'nf', 'noexp', 'expin', 'idle', 'minsize', 'maxsize'])), is_scalar(...))],
-                'command' => ['command' => self::redact((string) ($_POST['command'] ?? ''))],
+                'command' => ['command' => self::redact(Http::post('command', ''))],
+                'settings_test' => ['address' => self::testedAddress()],
                 'import' => ['file' => is_array($_FILES['import']) ? (string) ($_FILES['import']['name'] ?? '') : null],
                 default => [],
             };
@@ -137,35 +143,77 @@ class AuditLog {
      */
     private static function deletedKeys(): array {
         try {
-            $keys = json_decode((string) ($_POST['delete'] ?? ''), false, 512, JSON_THROW_ON_ERROR);
+            $keys = json_decode(Http::post('delete', ''), false, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             $keys = null;
         }
 
         if (is_string($keys) || is_array($keys)) {
-            return array_map(static fn (mixed $key): string => base64_decode((string) $key), (array) $keys);
+            return array_map(base64_decode(...), array_values(array_filter((array) $keys, is_string(...))));
         }
 
-        return isset($_GET['key']) && is_string($_GET['key']) ? [$_GET['key']] : [];
+        $key = (string) Http::get('key', '', true);
+
+        return $key !== '' ? [$key] : [];
     }
 
     /**
-     * Passwords in console commands.
+     * @return array<string, mixed>
      */
-    public static function redact(string $command): string {
-        $command = preg_replace([
-            '/^(\s*AUTH\s+).*$/is',                    // AUTH [user] pass
-            '/(\bHELLO\b.*?\bAUTH\s+\S+\s+)\S+/is',    // HELLO 3 AUTH user pass
-            '/(\bMIGRATE\b.*?\bAUTH\s+)\S+/is',        // MIGRATE ... AUTH pass
-            '/(\bMIGRATE\b.*?\bAUTH2\s+\S+\s+)\S+/is', // MIGRATE ... AUTH2 user pass
-            '/\b((?:requirepass|masterauth)\s+)\S+/i', // CONFIG SET requirepass pass
-        ], '$1***', $command);
+    private static function testedAddress(): array {
+        $server = Helpers::jsonArray(Http::post('settings', ''), 16)['server'] ?? [];
+        $address = is_array($server) ? array_intersect_key($server, array_flip(['host', 'port', 'path', 'nodes', 'sentinels', 'url'])) : [];
 
-        // ACL SETUSER user on >pass #hash
-        if (preg_match('/^\s*ACL\s+SETUSER\b/i', $command) === 1) {
-            $command = preg_replace('/(?<=\s)([<>#!])\S+/', '$1***', $command);
+        if (is_string($address['url'] ?? null)) {
+            $address['url'] = preg_replace('~//[^/]*@~', '//', $address['url']);
         }
 
-        return $command;
+        return array_filter($address, static fn (mixed $value): bool => !in_array($value, [null, ''], true));
+    }
+
+    /**
+     * Passwords in console commands, quoted the same way as the console reads them.
+     */
+    public static function redact(string $command): string {
+        if (preg_match_all('/\s+|(?:"(?:\\\\[\\\\"]|[^"])*+"?|\'[^\']*+\'?|[^\s"\'])++/', $command, $matches) === false) {
+            return '***';
+        }
+
+        $parts = $matches[0];
+        $names = [];
+
+        foreach ($parts as $i => $part) {
+            if (ctype_space($part)) {
+                continue;
+            }
+
+            $name = strtoupper(str_replace(['"', "'", '\\'], '', $part));
+            $names[] = $name;
+
+            if ($names[0] === 'AUTH' && count($names) > 1) {
+                return implode('', array_slice($parts, 0, $i)).'***';
+            }
+
+            if (count($names) > 3 && $names[0] === 'ACL' && $names[1] === 'SETUSER' && strpbrk($name[0] ?? '', '<>#!') !== false) {
+                $parts[$i] = $name[0].'***';
+            } elseif (self::isPassword($names)) {
+                $parts[$i] = '***';
+            }
+        }
+
+        return implode('', $parts);
+    }
+
+    /**
+     * @param array<int, string> $names The last one is checked.
+     */
+    private static function isPassword(array $names): bool {
+        $count = count($names);
+        $previous = $names[$count - 2] ?? '';
+        $user = $names[$count - 3] ?? '';
+
+        return in_array($previous, self::PASSWORDS, true) ||
+            ($names[0] === 'MIGRATE' && ($previous === 'AUTH' || $user === 'AUTH2')) ||
+            ($names[0] === 'HELLO' && $user === 'AUTH');
     }
 }

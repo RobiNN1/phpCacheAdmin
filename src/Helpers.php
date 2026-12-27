@@ -140,7 +140,7 @@ class Helpers {
         }
 
         if (is_array($keys) && count($keys)) {
-            foreach ($keys as $key) {
+            foreach (array_filter($keys, is_string(...)) as $key) {
                 $delete_key(base64_decode($key));
             }
 
@@ -387,8 +387,8 @@ class Helpers {
 
     public static function cronjobUrl(string $dashboard, int $server_id): string {
         $https = Http::isHttps();
-        $host = ($_SERVER['HTTP_HOST'] ?? 'localhost');
-        $path = (parse_url(($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        $host = Http::server('HTTP_HOST', 'localhost');
+        $path = parse_url(Http::server('REQUEST_URI', '/'), PHP_URL_PATH) ?: '/';
 
         $url = ($https ? 'https' : 'http').'://'.$host.$path.'?dashboard='.$dashboard.'&server='.$server_id.'&ajax&metrics';
 

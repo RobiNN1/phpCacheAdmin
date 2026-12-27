@@ -21,7 +21,7 @@ trait APCuPanels {
         $total_memory = $memory_info['num_seg'] * $memory_info['seg_size'];
         $memory_used = $total_memory - $memory_info['avail_mem'];
         $memory_usage = $total_memory > 0 ? round(($memory_used / $total_memory) * 100, 2) : 0;
-        $fragmentation = $this->fragmentation($memory_info);
+        $fragmentation = isset($memory_info['block_lists']) ? $this->fragmentation($memory_info) : null;
 
         $num_hits = (int) $info['num_hits'];
         $num_misses = (int) $info['num_misses'];
@@ -38,13 +38,13 @@ trait APCuPanels {
             ],
             [
                 'title' => 'Memory',
-                'data'  => [
+                'data'  => array_filter([
                     'Type'  => $info['memory_type'].' - '.$memory_info['num_seg'].' segment(s)',
                     'Total' => Format::bytes((int) $total_memory, 0),
                     ['Used', Format::bytes((int) $memory_used).' ('.$memory_usage.'%)', $memory_usage],
                     'Free'  => Format::bytes((int) $memory_info['avail_mem']),
-                    ['Fragmentation', $fragmentation['percentage'].'% in '.Format::number($fragmentation['blocks']).' block(s)', $fragmentation['percentage']],
-                ],
+                    $fragmentation !== null ? ['Fragmentation', $fragmentation['percentage'].'% in '.Format::number($fragmentation['blocks']).' block(s)', $fragmentation['percentage']] : null,
+                ]),
             ],
             [
                 'title' => 'Stats',

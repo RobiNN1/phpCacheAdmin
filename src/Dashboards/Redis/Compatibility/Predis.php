@@ -229,15 +229,11 @@ class Predis extends Client implements RedisCompatibilityInterface {
 
     /**
      * @return array<int, float>
+     * @throws Throwable
      */
     public function vectorEmbedding(string $key, string $element): array {
-        return $this->parseVectorEmbedding($this->vemb($key, $element));
-    }
-
-    public function vectorAttributes(string $key, string $element): string {
-        $attributes = $this->vgetattr($key, $element, true);
-
-        return is_string($attributes) ? $attributes : '';
+        // vemb() of Predis fails on the empty reply for a missing element.
+        return $this->parseVectorEmbedding($this->executeCommand(new RawCommand('VEMB', [$key, $element])));
     }
 
     /**
@@ -315,6 +311,7 @@ class Predis extends Client implements RedisCompatibilityInterface {
         return is_int($size) ? $size : 0;
     }
 
+    /** @noinspection PhpRedundantCatchClauseInspection */
     public function keyEncoding(string $key): string {
         try {
             $encoding = $this->object('encoding', $key);
@@ -334,6 +331,7 @@ class Predis extends Client implements RedisCompatibilityInterface {
         return $this->parseHashFieldTtl($this->httl($key, $fields), $fields);
     }
 
+    /** @noinspection PhpRedundantCatchClauseInspection */
     public function hashFieldExpire(string $key, string $field, int $ttl): bool {
         try {
             $reply = $ttl > 0 ? $this->hexpire($key, $ttl, [$field]) : $this->hpersist($key, [$field]);
@@ -428,6 +426,7 @@ class Predis extends Client implements RedisCompatibilityInterface {
         }));
     }
 
+    /** @noinspection PhpRedundantCatchClauseInspection */
     public function restoreKeys(string $key, int $ttl, string $value): bool {
         try {
             return (string) $this->restore($key, $ttl, $value) === 'OK';

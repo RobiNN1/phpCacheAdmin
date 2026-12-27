@@ -126,6 +126,16 @@ final class APCuTest extends TestCase {
         $this->assertFalse(apcu_exists('pu-rename-old'));
     }
 
+    public function testTooBigValueKeepsTheOldKey(): void {
+        apcu_store('pu-too-big', 'original');
+        $value = str_repeat('x', (int) apcu_sma_info(true)['seg_size'] + 1);
+
+        $this->assertFalse($this->saveForm(['key' => 'pu-too-big', 'old_key' => 'pu-too-big', 'value' => $value]));
+        $this->assertFalse($this->saveForm(['key' => 'pu-too-big-new', 'old_key' => 'pu-too-big', 'value' => $value]));
+        $this->assertSame('original', apcu_fetch('pu-too-big'));
+        $this->assertFalse(apcu_exists('pu-too-big-new'));
+    }
+
     public function testEditIsRefusedWhenTheValueChanged(): void {
         apcu_store('pu-edit-changed', 'opened');
         $checksum = Value::checksum('opened');
@@ -417,32 +427,55 @@ final class APCuTest extends TestCase {
         $this->assertSame([], $this->dashboard->analyzeKeys([]));
     }
 
+    /**
+     * One segment of 1000 bytes with 300 free ones in two blocks.
+     */
+    private const SMA = [
+        'num_seg'     => 1,
+        'seg_size'    => 1000,
+        'avail_mem'   => 300,
+        'block_lists' => [[['size' => 100, 'offset' => 600], ['size' => 200, 'offset' => 200]]],
+    ];
+
     public function testMemoryMap(): void {
-        $map = $this->dashboard->memoryMap([
-            'num_seg'     => 1,
-            'seg_size'    => 1000,
-            'block_lists' => [[['size' => 100, 'offset' => 600], ['size' => 200, 'offset' => 200]]],
-        ]);
+        $this->assertSame([[
+            'segment' => 0,
+            'size'    => 1000,
+            'used'    => 700,
+            'free'    => 300,
+            'largest' => 200,
+            'blocks'  => 2,
+            'spans'   => [
+                ['bytes' => 200, 'start' => 20.0, 'percent' => 20.0],
+                ['bytes' => 100, 'start' => 60.0, 'percent' => 10.0],
+            ],
+        ]], $this->dashboard->memoryMap(self::SMA));
+    }
 
-        $this->assertCount(1, $map);
+    public function testMemoryMapShowsOnlyTheBiggestBlocks(): void {
+        $segment = $this->dashboard->memoryMap(self::SMA, 1)[0];
 
-        $segment = $map[0];
-        $this->assertSame(700, $segment['used']);
-        $this->assertSame(300, $segment['free']);
-        $this->assertSame(200, $segment['largest']);
-        $this->assertSame(2, $segment['blocks']);
-
-        $this->assertSame(
-            [['used', 200], ['free', 200], ['used', 200], ['free', 100], ['used', 300]],
-            array_map(static fn (array $span): array => [$span['type'], $span['bytes']], $segment['spans'])
-        );
-        $this->assertEqualsWithDelta(20.0, $segment['spans'][0]['percent'], PHP_FLOAT_EPSILON);
+        $this->assertSame([200], array_column($segment['spans'], 'bytes'));
+        $this->assertSame([2, 300], [$segment['blocks'], $segment['free']]);
     }
 
     public function testMemoryMapOfAFullSegment(): void {
-        $spans = $this->dashboard->memoryMap(['seg_size' => 500, 'block_lists' => [[]]])[0]['spans'];
+        $segment = $this->dashboard->memoryMap(['seg_size' => 500, 'block_lists' => [[]]])[0];
 
-        $this->assertSame([['used', 500]], array_map(static fn (array $span): array => [$span['type'], $span['bytes']], $spans));
+        $this->assertSame([500, []], [$segment['used'], $segment['spans']]);
+    }
+
+    public function testBlocksFitInTheMemoryLimit(): void {
+        $this->assertTrue($this->dashboard->blocksFit(50_000, 256 * 1024 ** 2));
+        $this->assertFalse($this->dashboard->blocksFit(600_000, 256 * 1024 ** 2));
+        $this->assertTrue($this->dashboard->blocksFit(600_000, -1));
+    }
+
+    public function testMissingBlockLists(): void {
+        $sma = array_diff_key(self::SMA, ['block_lists' => 0]);
+
+        $this->assertNotContains('Fragmentation', array_column($this->dashboard->getHealthChecks([], $sma), 'name'));
+        $this->assertSame([], $this->dashboard->memoryMap($sma));
     }
 
     public function testMemoryMapOfEverySegment(): void {

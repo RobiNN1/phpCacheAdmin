@@ -46,7 +46,7 @@ final class AuthSetupTest extends TestCase {
 
         Config::reset();
         Request::post([]);
-        unset($_SESSION['csrf_token'], $_SESSION['pca_auth_user']);
+        unset($_SESSION['csrf_token'], $_SESSION['pca_auth_user'], $_SESSION['pca_auth_key']);
 
         foreach ((array) glob($this->dir.'/*') as $file) {
             unlink((string) $file);

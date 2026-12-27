@@ -18,11 +18,11 @@ use RobiNN\Pca\Paginator;
 trait OPCacheScripts {
     private function ignorePcaScripts(): bool {
         // The paths of this tool only mean something on this server.
-        return !$this->isRemote() && isset($_GET['ignore']) && $_GET['ignore'] === 'yes';
+        return !$this->isRemote() && Http::get('ignore') === 'yes';
     }
 
     private function isPcaScript(string $full_path): bool {
-        $pca_root = ($_SERVER['DOCUMENT_ROOT'] ?? '').str_replace('/index.php', '', $_SERVER['SCRIPT_NAME'] ?? '');
+        $pca_root = Http::server('DOCUMENT_ROOT').str_replace('/index.php', '', Http::server('SCRIPT_NAME'));
 
         return str_starts_with(strtr($full_path, ['phar://' => '']), $pca_root);
     }

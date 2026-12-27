@@ -90,19 +90,19 @@ trait MemcachedConsole {
             $payload = $this->consolePayload($line);
             $args = preg_split('/\s+/', trim(explode("\r\n", $payload, 2)[0])) ?: [];
 
-            $blocked = $this->blockedCommand([...$this->console_blocked, ...$this->configuredBlockedCommands('memcachedoptions')], $args);
+            $invalid = $this->dataBlockError($payload, $args);
+
+            if ($invalid !== null) {
+                return Helpers::ajaxJson(['error' => $invalid]);
+            }
+
+            $blocked = $this->blockedInPayload($payload);
 
             if ($blocked !== null) {
                 return Helpers::ajaxJson([
                     'error' => 'Command "'.$blocked.'" is not allowed in the console.',
                     ...$this->consoleTabHint($this->console_command_tabs, $args, 'Open the %s tab'),
                 ]);
-            }
-
-            $invalid = $this->dataBlockError($payload, $args);
-
-            if ($invalid !== null) {
-                return Helpers::ajaxJson(['error' => $invalid]);
             }
 
             $reply = $this->memcached->runCommand($payload);
@@ -122,6 +122,23 @@ trait MemcachedConsole {
 
     private function consolePayload(string $line): string {
         return preg_replace('/\r\n|\r|\n/', "\r\n", strtr($line, ['\r\n' => "\r\n", '\n' => "\r\n"]));
+    }
+
+    /**
+     * The server runs the value as a command when it refuses the first line.
+     */
+    private function blockedInPayload(string $payload): ?string {
+        $commands = [...$this->console_blocked, ...$this->configuredBlockedCommands('memcachedoptions')];
+
+        foreach (explode("\n", $payload) as $line) {
+            $blocked = $this->blockedCommand($commands, preg_split('/[\s\x00]+/', trim($line)) ?: []);
+
+            if ($blocked !== null) {
+                return $blocked;
+            }
+        }
+
+        return null;
     }
 
     /**

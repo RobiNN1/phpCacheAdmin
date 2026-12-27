@@ -10,11 +10,11 @@
 
         {% for segment in memory_map %}
             <div class="{{ not loop.first ? 'mt-4' : '' }}">
-                <div class="flex overflow-hidden w-full h-6 bg-gray-200 rounded dark:bg-gray-700">
+                <div class="overflow-hidden relative w-full h-6 rounded bg-primary-500">
                     {% for span in segment.spans %}
-                        <div class="{{ span.type == 'used' ? 'bg-primary-500' : 'bg-gray-200 dark:bg-gray-600' }}"
-                             style="width: {{ span.percent }}%; min-width: 1px;"
-                             title="{{ span.type|capitalize }} {{ span.bytes|bytes }}"></div>
+                        <div class="absolute inset-y-0 bg-gray-200 dark:bg-gray-600"
+                             style="left: {{ span.start }}%; width: {{ span.percent }}%;"
+                             title="Free {{ span.bytes|bytes }}"></div>
                     {% endfor %}
                 </div>
                 <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
@@ -25,6 +25,10 @@
                 </p>
             </div>
         {% endfor %}
+    </div>
+{% elseif map_missing %}
+    <div class="p-4 card mb-4 text-sm text-gray-600 dark:text-gray-300">
+        The memory map and the fragmentation are left out, with this many keys the list of free blocks might not fit in the memory limit of PHP (memory_limit).
     </div>
 {% endif %}
 

@@ -108,6 +108,7 @@ class MemcachedFlags {
             return null;
         }
 
+        /** @noinspection PhpUndefinedFunctionInspection */
         $decompressed = match (self::compression($flags)) {
             'zlib', 'unknown' => @gzuncompress($payload, $length),
             'fastlz' => self::fastlzDecompress($payload, $length),

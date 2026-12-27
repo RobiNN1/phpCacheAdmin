@@ -21,9 +21,9 @@ class Http {
     }
 
     public static function isHttps(): bool {
-        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ||
-            ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' ||
-            (int) ($_SERVER['SERVER_PORT'] ?? '0') === 443;
+        return !in_array(self::server('HTTPS'), ['', '0', 'off'], true) ||
+            self::server('HTTP_X_FORWARDED_PROTO') === 'https' ||
+            self::server('SERVER_PORT') === '443';
     }
 
     /**
@@ -71,13 +71,13 @@ class Http {
             return true;
         }
 
-        $host = strtolower((string) parse_url('http://'.($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST));
+        $host = strtolower((string) parse_url('http://'.self::server('HTTP_HOST'), PHP_URL_HOST));
 
         if (!in_array($host, $allowed, true)) {
             return false;
         }
 
-        $origin = ($_SERVER['HTTP_ORIGIN'] ?? '');
+        $origin = self::server('HTTP_ORIGIN');
 
         return $origin === '' || in_array(strtolower((string) parse_url($origin, PHP_URL_HOST)), $allowed, true);
     }
@@ -124,7 +124,7 @@ class Http {
         static $cached_uri = null;
         static $cached_query = [];
 
-        $uri = ($_SERVER['REQUEST_URI'] ?? '');
+        $uri = self::server('REQUEST_URI');
 
         if ($uri !== $cached_uri) {
             $cached_uri = $uri;
@@ -185,6 +185,10 @@ class Http {
         $value = filter_var($_POST[$key], $filter);
 
         return is_int($default) ? (int) $value : $value;
+    }
+
+    public static function server(string $key, string $default = ''): string {
+        return is_scalar($_SERVER[$key] ?? null) ? (string) $_SERVER[$key] : $default;
     }
 
     /**

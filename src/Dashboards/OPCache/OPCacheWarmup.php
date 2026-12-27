@@ -48,7 +48,7 @@ trait OPCacheWarmup {
         }
 
         return [
-            'path'   => $path !== '' ? $path : ($_SERVER['DOCUMENT_ROOT'] ?? ''),
+            'path'   => $path !== '' ? $path : Http::server('DOCUMENT_ROOT'),
             'ext'    => $extensions,
             'result' => $result,
         ];
@@ -59,7 +59,7 @@ trait OPCacheWarmup {
      *
      * @return array<string, mixed>
      */
-    private function warmupPath(string $path, string $extensions): array {
+    public function warmupPath(string $path, string $extensions): array {
         $path = trim($path);
 
         if ($path === '') {
@@ -80,6 +80,7 @@ trait OPCacheWarmup {
 
         $compiled = 0;
         $cached = 0;
+        $skipped = 0;
         $errors = [];
 
         foreach ($files as $file) {
@@ -88,25 +89,65 @@ trait OPCacheWarmup {
                 continue;
             }
 
-            try {
-                if (@opcache_compile_file($file)) {
-                    $compiled++;
-                } else {
-                    $errors[] = $file;
-                }
-            } catch (Throwable $e) {
-                $errors[] = $file.' - '.$e->getMessage();
+            if ($this->isCommandLineScript($file)) {
+                $skipped++;
+                continue;
+            }
+
+            $error = $this->compileFile($file);
+
+            if ($error === null) {
+                $compiled++;
+            } else {
+                $errors[] = $file.' - '.$error;
             }
         }
 
         return [
             'path'     => $real_path,
-            'total'    => count($files),
+            'total'    => count($files) - $skipped,
+            'skipped'  => $skipped,
             'compiled' => $compiled,
             'cached'   => $cached,
             'failed'   => count($errors),
             'errors'   => array_slice($errors, 0, 50),
         ];
+    }
+
+    /**
+     * OPcache does not know the #! line, such a file would be cached with it as an output, or not compiled at all with strict types.
+     */
+    private function isCommandLineScript(string $file): bool {
+        return @file_get_contents($file, false, null, 0, 2) === '#!';
+    }
+
+    /**
+     * A fatal error does not stop PHP here and cannot be caught, it is only printed.
+     *
+     * @return string|null The error.
+     */
+    private function compileFile(string $file): ?string {
+        $display_errors = ini_set('display_errors', '1');
+        $html_errors = ini_set('html_errors', '0');
+        ob_start();
+
+        try {
+            $compiled = @opcache_compile_file($file);
+            $error = 'OPcache refused the file.';
+        } catch (Throwable $e) {
+            $compiled = false;
+            $error = $e->getMessage().' on line '.$e->getLine();
+        } finally {
+            $output = (string) ob_get_clean();
+            ini_set('display_errors', (string) $display_errors);
+            ini_set('html_errors', (string) $html_errors);
+        }
+
+        if ($compiled) {
+            return null;
+        }
+
+        return preg_match('/Fatal error: +(.+) in .+ on line (\d+)/', $output, $match) === 1 ? $match[1].' on line '.$match[2] : $error;
     }
 
     /**
@@ -116,7 +157,7 @@ trait OPCacheWarmup {
         $configured = array_filter((array) Config::get('opcache.warmuppaths', []), is_string(...));
 
         if ($configured === []) {
-            $configured = [$_SERVER['DOCUMENT_ROOT'] ?? ''];
+            $configured = [Http::server('DOCUMENT_ROOT')];
         }
 
         return array_values(array_filter(array_map(realpath(...), array_diff($configured, [''])), is_string(...)));

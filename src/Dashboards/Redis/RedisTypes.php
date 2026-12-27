@@ -13,6 +13,7 @@ use InvalidArgumentException;
 use JsonException;
 use RobiNN\Pca\Http;
 use RuntimeException;
+use Throwable;
 
 trait RedisTypes {
     private int $max_vector_members = 1000;
@@ -76,6 +77,7 @@ trait RedisTypes {
      * @return array<int, mixed>
      *
      * @throws Exception
+     * @throws Throwable
      */
     public function getKeyValue(string $type, string $key): array {
         $index = null;

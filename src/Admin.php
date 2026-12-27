@@ -50,11 +50,8 @@ class Admin {
     private function currentServer(string $dashboard): ?array {
         $servers = Config::get($dashboard, []);
 
-        if (!is_array($servers) || $servers === [] || !array_is_list($servers)) {
-            return null;
-        }
-
-        $server = $servers[Http::get('server', 0)] ?? $servers[0];
+        // The same choice as in the dashboards, the keys can have gaps (PCA_REDIS_2_HOST).
+        $server = is_array($servers) ? $servers[Http::get('server', 0)] ?? $servers[0] ?? null : null;
 
         return is_array($server) ? $server : null;
     }

@@ -40,4 +40,11 @@ final class PaginatorTest extends TestCase {
     public function testGetPages(): void {
         $this->assertEqualsCanonicalizing([0 => 1, 1 => 2], $this->paginator->getPages());
     }
+
+    public function testHugePageKeepsAnIntegerOffset(): void {
+        Request::setGet('p', str_repeat('9', 30));
+
+        $this->assertSame([], (new Paginator([1, 2, 3]))->getPaginated());
+        $this->assertIsInt(Paginator::current()['offset'] + 2);
+    }
 }

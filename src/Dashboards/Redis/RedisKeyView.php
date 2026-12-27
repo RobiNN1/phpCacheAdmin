@@ -193,6 +193,7 @@ trait RedisKeyView {
      * @return array<string, mixed>
      *
      * @throws Exception
+     * @throws Throwable
      */
     private function collectionViewData(string $key, string $type, string $mode, string $subsearch): array {
         ['offset' => $offset, 'per_page' => $per_page] = Paginator::current();
@@ -274,7 +275,7 @@ trait RedisKeyView {
      *
      * @return array<int, mixed>
      *
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     private function formatViewItems(string $key, array $value_items, string $type, string $mode = Value::MODE_FORMATTED, array $field_ttls = []): array {
         $items = [];
@@ -315,6 +316,7 @@ trait RedisKeyView {
      * False when the key was not saved, the form then keeps what was typed.
      *
      * @throws Exception
+     * @throws Throwable
      */
     public function saveKey(): bool {
         $key = Http::post('key', '');
@@ -341,7 +343,7 @@ trait RedisKeyView {
         }
 
         $options = [
-            'list_index' => $_POST['index'] ?? '',
+            'list_index' => Http::post('index', ''),
             'zset_score' => (float) Http::post('score', '0'),
             'hash_key'   => Http::post('hash_key', ''),
             'hash_ttl'   => Http::post('hash_expire', ''),
@@ -446,7 +448,7 @@ trait RedisKeyView {
     /**
      * Of the value the edit form shows (the element of a collection), '' when the key is gone.
      *
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     private function valueChecksum(string $key): string {
         if ($key === '' || !$this->keyExists($key)) {
@@ -459,12 +461,12 @@ trait RedisKeyView {
     /**
      * Add/edit a form.
      *
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     private function form(): string {
         $old_key = (string) Http::get('key', '', true);
         $type = Http::post('rtype', 'string');
-        $index = $_POST['index'] ?? '';
+        $index = Http::post('index', '');
         $score = (float) Http::post('score', '0');
         $hash_key = Http::post('hash_key', '');
         $expire = Http::post('expire', -1);
@@ -502,7 +504,7 @@ trait RedisKeyView {
                 $expire = $this->redis->ttl($old_key);
             }
 
-            if ($_GET['form'] === 'edit') {
+            if (Http::get('form') === 'edit') {
                 $current = $this->getKeyValue($current_type, $old_key);
                 $checksum = Value::checksum($current[0]);
 
@@ -513,7 +515,7 @@ trait RedisKeyView {
         }
 
         $old_value = $current !== null ? Value::converter((string) $current[0], $encoder, 'view') : $value;
-        $value = $refused ? $value : Value::converter($value, $encoder, 'view'); // What was typed is decoded already.
+        $value = $refused ? $value : Value::converter((string) $value, $encoder, 'view'); // What was typed is decoded already.
 
         if (!Value::isEditable($value)) {
             return $this->template->render('components/alert', ['message' => Value::binaryMessage(), 'alert_color' => 'error', 'inline' => true]);
@@ -539,7 +541,7 @@ trait RedisKeyView {
             'encoder'            => $encoder,
             'stream_id'          => $stream_id,
             'element'            => (string) Http::get('element', Http::post('element', ''), true),
-            'multi_item_types'   => $_GET['form'] === 'edit' ? [] : self::MULTI_ITEM_TYPES,
+            'multi_item_types'   => Http::get('form') === 'edit' ? [] : self::MULTI_ITEM_TYPES,
             'more_items'         => $refused ? $this->moreItems() : [],
         ]);
     }

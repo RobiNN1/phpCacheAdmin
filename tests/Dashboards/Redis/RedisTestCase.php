@@ -262,6 +262,7 @@ abstract class RedisTestCase extends TestCase {
      * @param array<string, mixed> $post
      *
      * @throws Exception
+     * @throws Throwable
      */
     private function saveData(array $post): bool {
         // As the edit and add-subkey forms post it, a new key is saved with an empty old_key.
@@ -390,7 +391,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testNewKeyDoesNotOverwriteAnExistingKey(): void {
         $this->redis->set('pu-new-exists', 'original');
@@ -400,7 +401,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testRenameDoesNotOverwriteAnExistingKey(): void {
         $this->redis->set('{pu-rename}:a', 'a');
@@ -412,7 +413,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testRenameToAFreeName(): void {
         $this->redis->set('{pu-rename}:old', 'value');
@@ -423,7 +424,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testAddSeveralHashFieldsAtOnce(): void {
         $this->assertTrue($this->saveData(['rtype' => 'hash', 'key' => 'pu-more-hash', 'hash_key' => 'a', 'value' => '1', 'more' => [
@@ -438,7 +439,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testAddSeveralListItemsKeepsTheirOrder(): void {
         $this->saveData(['rtype' => 'list', 'key' => 'pu-more-list', 'index' => '', 'value' => 'a', 'more' => [['value' => 'b'], ['value' => 'c']]]);
@@ -448,7 +449,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testAddSeveralZsetMembersWithTheirScores(): void {
         $this->saveData(['rtype' => 'zset', 'key' => 'pu-more-zset', 'score' => '1', 'value' => 'one', 'more' => [['score' => '2', 'value' => 'two']]]);
@@ -458,7 +459,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testMoreItemsAreIgnoredForAString(): void {
         $this->saveData(['rtype' => 'string', 'key' => 'pu-more-string', 'value' => 'first', 'more' => [['value' => 'second']]]);
@@ -494,7 +495,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditIsRefusedWhenTheValueChanged(): void {
         $this->redis->set('pu-edit-changed', 'opened');
@@ -506,7 +507,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditOfAListElementIsRefusedWhenTheListShifted(): void {
         $this->redis->rPush('pu-edit-list', 'a', 'b', 'c');
@@ -519,7 +520,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditOfAnUnchangedValueSaves(): void {
         $this->redis->set('pu-edit-same', 'opened');
@@ -641,7 +642,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditFormFindsASetMemberByName(): void {
         $this->redis->sAdd('pu-edit-set', 'a', 'b');
@@ -651,7 +652,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditFormFindsASortedSetMemberWithItsScore(): void {
         $this->redis->zAdd('pu-edit-zset', 1, 'a', 7, 'b');
@@ -664,7 +665,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditFormOfARemovedMemberIsEmpty(): void {
         $this->redis->sAdd('pu-edit-gone', 'a');
@@ -687,7 +688,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testDeleteSubKeyFromHash(): void {
         $this->saveData(['rtype' => 'hash', 'key' => 'pu-del-hash', 'value' => 'v1', 'hash_key' => 'f1']);
@@ -699,7 +700,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testDeleteSubKeyFromList(): void {
         foreach (['a', 'b', 'c'] as $value) {
@@ -747,7 +748,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testDeleteSubKeyFromSet(): void {
         $this->saveData(['rtype' => 'set', 'key' => 'pu-del-set', 'value' => 'm1']);
@@ -759,7 +760,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testDeleteSubKeyFromZSet(): void {
         $this->saveData(['rtype' => 'zset', 'key' => 'pu-del-zset', 'value' => 'm1', 'score' => 1]);
@@ -771,7 +772,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testDeleteSubKeyFromStream(): void {
         $this->skipBelowRedis('5.0', 'Streams');
@@ -786,7 +787,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     private function seedSubSearchHash(): void {
         $this->saveData(['rtype' => 'hash', 'key' => 'pu-test-subsearch-hash', 'hash_key' => 'apple', 'value' => 'redfruit']);
@@ -799,7 +800,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testViewKeySubSearchShowsSearchBox(): void {
         $this->seedSubSearchHash();
@@ -808,7 +809,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testViewKeySubSearchMatchesSubKey(): void {
         $this->seedSubSearchHash();
@@ -822,7 +823,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testViewKeySubSearchMatchesValue(): void {
         $this->seedSubSearchHash();
@@ -836,7 +837,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testViewKeySubSearchWithoutMatches(): void {
         $this->seedSubSearchHash();
@@ -847,7 +848,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testStringType(): void {
         $key = 'pu-test-type-string';
@@ -860,7 +861,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testSetType(): void {
         $key = 'pu-test-type-set';
@@ -874,7 +875,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testListType(): void {
         $key = 'pu-test-type-list';
@@ -888,7 +889,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testZSetType(): void {
         $key = 'pu-test-type-zset';
@@ -909,7 +910,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testHashFieldTtl(): void {
         $this->skipBelowRedis('7.4', 'Hash field expiration');
@@ -927,7 +928,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testHashFieldTtlRemoved(): void {
         $this->skipBelowRedis('7.4', 'Hash field expiration');
@@ -941,7 +942,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testViewKeyShowsHashFieldTtl(): void {
         $this->skipBelowRedis('7.4', 'Hash field expiration');
@@ -958,7 +959,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testViewKeyShowsEncodingAndItemSize(): void {
         $key = 'pu-test-view-info';
@@ -979,7 +980,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testHashType(): void {
         $key = 'pu-test-type-hash';
@@ -993,7 +994,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testStreamType(): void {
         $this->skipBelowRedis('5.0', 'Streams');
@@ -1017,7 +1018,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testStreamTypeEditEntry(): void {
         $this->skipBelowRedis('5.0', 'Streams');
@@ -1147,7 +1148,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testVectorSetEmbedding(): void {
         $key = 'pu-test-vectorset-embedding';
@@ -1158,6 +1159,20 @@ abstract class RedisTestCase extends TestCase {
         // int8 quantization is lossy, so the values only come back close to what was stored.
         $this->assertCount(3, $vector);
         $this->assertEqualsWithDelta([0.1, 0.1, 1.0], $vector, 0.02);
+    }
+
+    /**
+     * @throws Exception|Throwable
+     */
+    public function testVectorSetEmbeddingOfAMissingElement(): void {
+        $key = 'pu-test-vectorset-missing';
+        $this->vectorSet($key);
+
+        $this->assertSame([], $this->redis->vectorEmbedding($key, 'gone'));
+        $this->assertSame([], $this->redis->vectorEmbedding($key.'-gone', 'gone'));
+
+        Request::get(['db' => 10, 'key' => $key, 'form' => 'edit', 'element' => 'gone']);
+        $this->assertStringContainsString('name="element"', $this->dashboard->dashboard());
     }
 
     /**
@@ -1176,7 +1191,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testVectorSetSaveAddsAnElement(): void {
         $key = 'pu-test-vectorset-save';
@@ -1189,7 +1204,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testVectorSetSaveAcceptsPlainNumbers(): void {
         $key = 'pu-test-vectorset-plain';
@@ -1237,7 +1252,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testJSONType(): void {
         if (!$this->redis->checkModule('ReJSON')) {
@@ -2647,7 +2662,17 @@ abstract class RedisTestCase extends TestCase {
         yield 'script loading' => ['SCRIPT LOAD "return 1"'];
         yield 'loading a function library' => ['FUNCTION LOAD "#!lua name=pu"'];
         yield 'loading a module' => ['MODULE LOAD /tmp/pu.so'];
+        yield 'loading it with a configuration' => ['MODULE LOADEX /tmp/pu.so'];
+        yield 'a scheduled script of KeyDB' => ['KEYDB.CRON pu SINGLE 1 "return 1" 0'];
         yield 'unloading one' => ['MODULE UNLOAD pu'];
+        yield 'a name ended with a null byte' => ["MODULE LOAD\0pu /tmp/pu.so"];
+        yield 'moving the database file' => ['CONFIG SET dir /tmp'];
+        yield 'renaming the database file' => ['config set maxmemory-samples 5 DbFilename pu.rdb'];
+        yield 'a subcommand ended with a null byte' => ["CONFIG SET\0pu dir /tmp"];
+        yield 'a parameter ended with a null byte' => ["CONFIG SET dir\0pu /tmp"];
+        yield 'replication' => ['REPLICAOF NO ONE'];
+        yield 'replication, the old name' => ['SLAVEOF NO ONE'];
+        yield 'replication of Dragonfly' => ['ADDREPLICAOF NO ONE'];
         yield 'turning replies off, the console would wait forever' => ['CLIENT REPLY OFF'];
     }
 
@@ -3414,7 +3439,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testRefusedStreamEditKeepsTheOldEntry(): void {
         $this->skipBelowRedis('5.0', 'Streams');
@@ -3431,7 +3456,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testStreamEntryFromAScalarJson(): void {
         $this->skipBelowRedis('5.0', 'Streams');
@@ -3441,7 +3466,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testRefusedVectorRenameKeepsTheOldElement(): void {
         $key = 'pu-vector-refused';
@@ -3454,7 +3479,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testNewSetMemberKeepsAnEmptyOne(): void {
         $this->redis->sAdd('pu-set-empty', '');
@@ -3465,7 +3490,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testRenameToAnotherSlotIsRefused(): void {
         if (!self::$is_cluster) {

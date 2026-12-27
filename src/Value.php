@@ -77,12 +77,25 @@ class Value {
             // Decoding must be done first, in case there is data that can also be formatted
             $value = self::decoded($value, $encoder);
             $value = self::formatted($value, $is_formatted);
+
+            if (!$is_formatted && self::isBinary($value)) {
+                $dump = '<pre class="json-code">'.htmlspecialchars(self::hexDump($value)).'</pre>';
+
+                return [$dump, $encoder, false];
+            }
         }
 
         // Always format the JSON because some formatters may return the value as JSON, objects and arrays fold.
         $value = self::jsonTree($value) ?? self::prettyPrintJson($value);
 
         return [$value, $encoder, $is_formatted];
+    }
+
+    /**
+     * Not UTF-8 or it has control characters, which are invisible on a page.
+     */
+    private static function isBinary(string $value): bool {
+        return !mb_check_encoding($value, 'UTF-8') || preg_match('/[\x00-\x08\x0E-\x1A\x1C-\x1F\x7F]/', $value) === 1;
     }
 
     /**
@@ -305,12 +318,14 @@ class Value {
 
     /**
      * Whether the value can go through the edit form. A textarea holds text only,
-     * bytes that are not valid UTF-8 would be replaced on the way and the saved value corrupted.
+     * null bytes and bytes that are not valid UTF-8 would be replaced on the way and the saved value corrupted.
      *
      * @param string|null $encoder The converter the form decodes the value with, see format().
      */
     public static function isEditable(string $value, ?string $encoder = null): bool {
-        return mb_check_encoding(self::converter($value, $encoder ?? 'none', 'view'), 'UTF-8');
+        $value = self::converter($value, $encoder ?? 'none', 'view');
+
+        return mb_check_encoding($value, 'UTF-8') && !str_contains($value, "\0");
     }
 
     /**

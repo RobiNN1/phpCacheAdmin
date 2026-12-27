@@ -100,16 +100,32 @@ final class AuditLogTest extends TestCase {
         $this->assertNull(AuditLog::action());
 
         // The connection test of the settings and the next requests of a namespace delete.
-        Request::get(['settings' => '', 'test' => '']);
-        Request::post(['settings' => '{}']);
+        Request::get(['settings' => '']);
         $this->assertNull(AuditLog::action());
+    }
 
+    public function testEveryStepOfANamespaceDeleteIsLogged(): void {
         Request::get(['deletenamespace' => '']);
         Request::post(['namespace' => 'app', 'cursor' => '1:250']);
-        $this->assertNull(AuditLog::action());
 
-        Request::setPost('cursor', '0');
         $this->assertSame(['action' => 'deletenamespace', 'namespace' => 'app'], AuditLog::action());
+    }
+
+    public function testActionCannotBeHidden(): void {
+        Request::get(['console' => '', 'test' => '']);
+        Request::post(['command' => 'FLUSHALL']);
+        $this->assertSame(['action' => 'command', 'command' => 'FLUSHALL'], AuditLog::action());
+
+        Request::get(['console' => '', 'deletenamespace' => '']);
+        Request::post(['command' => 'FLUSHALL', 'cursor' => '1']);
+        $this->assertSame(['action' => 'deletenamespace, command', 'command' => 'FLUSHALL'], AuditLog::action());
+    }
+
+    public function testConnectionTestIsLoggedWithoutSecrets(): void {
+        Request::get(['settings' => '', 'test' => '']);
+        Request::post(['settings' => '{"list":"remoteservers","server":{"url":"https://user:pu-pass@web2.example/x.php","token":"pu-token"}}']);
+
+        $this->assertSame(['action' => 'settings_test', 'address' => ['url' => 'https://web2.example/x.php']], AuditLog::action());
     }
 
     public function testDeleteMatchingKeepsTheFilters(): void {
@@ -129,5 +145,32 @@ final class AuditLogTest extends TestCase {
         $this->assertSame('HELLO 3 AUTH user *** SETNAME x', AuditLog::redact('HELLO 3 AUTH user pu-secret SETNAME x'));
         $this->assertSame('ACL SETUSER bob on >*** #*** ~* +@all', AuditLog::redact('ACL SETUSER bob on >pu-secret #abc ~* +@all'));
         $this->assertSame('SET key >value', AuditLog::redact('SET key >value'));
+    }
+
+    public function testQuotedPasswordsAreRedacted(): void {
+        $commands = [
+            '"AUTH" "pu secret"'                          => '"AUTH" ***',
+            'CONFIG SET requirepass "pu \\" secret"'      => 'CONFIG SET requirepass ***',
+            "CONFIG SET 'primaryauth' 'pu secret'"        => "CONFIG SET 'primaryauth' ***",
+            'CONFIG SET maxmemory 1 tls-key-file-pass pu' => 'CONFIG SET maxmemory 1 tls-key-file-pass ***',
+            'SENTINEL SET master auth-pass pu'            => 'SENTINEL SET master auth-pass ***',
+            'MIGRATE h 1 k 0 1 AUTH2 user "pu secret"'    => 'MIGRATE h 1 k 0 1 AUTH2 user ***',
+            'ACL SETUSER bob on ">pu secret" ~*'          => 'ACL SETUSER bob on >*** ~*',
+            'SET key "it\'s  >x" EX 5'                    => 'SET key "it\'s  >x" EX 5',
+        ];
+
+        foreach ($commands as $command => $redacted) {
+            $this->assertSame($redacted, AuditLog::redact($command));
+        }
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testDeleteIgnoresOtherTypes(): void {
+        Request::get(['delete' => '']);
+        Request::post(['delete' => json_encode([['a'], 1, base64_encode('pu-key')], JSON_THROW_ON_ERROR)]);
+
+        $this->assertSame(['action' => 'delete', 'keys' => ['pu-key']], AuditLog::action());
     }
 }

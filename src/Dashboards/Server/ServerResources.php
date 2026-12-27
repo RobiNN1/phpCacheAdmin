@@ -351,6 +351,7 @@ trait ServerResources {
         }
 
         try {
+            /** @noinspection PhpFullyQualifiedNameUsageInspection */
             $wmi = new \COM('winmgmts://./root/cimv2');
 
             $cpu = null;

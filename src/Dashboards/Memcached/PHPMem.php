@@ -23,8 +23,6 @@ use function substr_count;
 class PHPMem {
     public const MAX_KEY_LENGTH = 250;
 
-    public const VERSION = '2.1.0';
-
     /**
      * @var resource|null
      */

@@ -22,7 +22,7 @@ body:
     id: extension
     attributes:
       label: Extension or client and version
-      description: You can find it in every dashboard. Leave blank if the issue is not related to a particular cache system.
+      description: You can find it in the dashboard. Not needed for Memcached, the phpCacheAdmin version is enough. Leave blank if the issue is not related to a particular cache system.
       placeholder: "e.g. PHP Redis extension v6.1.0 or Predis v2.3.0"
   - type: input
     id: php_version

@@ -17,15 +17,11 @@ trait MemcachedPanels {
      */
     private function getPanelsData(): array {
         try {
-            $title = '';
+            $title = 'PHPMem';
 
-            if (class_exists(PHPMem::class)) {
-                $title = 'PHPMem v'.PHPMem::VERSION;
-
-                $server = $this->servers[$this->current_server];
-                if (isset($server['extension']) && $server['extension'] === true && extension_loaded('memcached')) {
-                    $title .= ' + Memcached';
-                }
+            $server = $this->servers[$this->current_server];
+            if (isset($server['extension']) && $server['extension'] === true && extension_loaded('memcached')) {
+                $title .= ' + Memcached';
             }
 
             $info = $this->memcached->getServerStats();

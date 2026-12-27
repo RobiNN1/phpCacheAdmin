@@ -50,8 +50,11 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
             $auth = isset($this->server['username']) ? [$this->server['username'], $this->server['password']] : $this->server['password'];
         }
 
+        // Any context turns TLS on.
+        $context = ($this->server['scheme'] ?? 'tcp') === 'tls' ? $this->server['ssl'] ?? [] : null;
+
         try {
-            parent::__construct($this->server['name'] ?? 'default', $this->server['nodes'], 3, 0, false, $auth);
+            parent::__construct($this->server['name'] ?? 'default', $this->server['nodes'], 3, 0, false, $auth, $context);
         } catch (RedisClusterException $e) {
             throw new DashboardException($e->getMessage().' ['.implode(',', $this->server['nodes']).']', $e->getCode(), $e);
         }
@@ -756,7 +759,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
 
         $server = ['host' => $host, 'port' => (int) $port];
 
-        foreach (['username', 'password'] as $key) {
+        foreach (['username', 'password', 'scheme', 'ssl'] as $key) {
             if (isset($this->server[$key])) {
                 $server[$key] = $this->server[$key];
             }

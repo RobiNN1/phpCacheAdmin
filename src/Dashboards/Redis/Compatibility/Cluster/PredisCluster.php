@@ -58,7 +58,13 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      * @throws DashboardException
      */
     public function __construct(private readonly array $server) {
-        $cluster_options = ['cluster' => 'redis'];
+        $scheme = ($this->server['scheme'] ?? 'tcp') === 'tls' ? 'tls' : 'tcp';
+        // The nodes from CLUSTER SLOTS have only an address, the rest comes from here.
+        $cluster_options = ['cluster' => 'redis', 'parameters' => ['scheme' => $scheme]];
+
+        if ($scheme === 'tls') {
+            $cluster_options['parameters']['ssl'] = $this->server['ssl'] ?? [];
+        }
 
         if (isset($this->server['password'])) {
             $cluster_options['parameters']['password'] = $this->server['password'];
@@ -88,7 +94,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
             }
 
             foreach ($this->server['nodes'] as $node) {
-                $this->nodes[] = new PredisClient('tcp://'.$node, $cluster_options);
+                $this->nodes[] = new PredisClient($scheme.'://'.$node, $cluster_options);
             }
         } catch (Exception $e) {
             throw new DashboardException($e->getMessage().' ['.implode(', ', $this->server['nodes']).']', $e->getCode(), $e);
@@ -735,7 +741,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
 
         $server = ['host' => $host, 'port' => (int) $port];
 
-        foreach (['username', 'password'] as $key) {
+        foreach (['username', 'password', 'scheme', 'ssl'] as $key) {
             if (isset($this->server[$key])) {
                 $server[$key] = $this->server[$key];
             }

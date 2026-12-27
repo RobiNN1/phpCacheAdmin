@@ -178,6 +178,17 @@ final class ConfigTest extends TestCase {
         $this->assertSame(6380, $redis_config[2]['port'] ?? null);
     }
 
+    public function testEnvWithoutAServerNumberIsNotAServer(): void {
+        $this->setConfig("['redis' => [['host' => '127.0.0.1']], 'memcached' => [['host' => '127.0.0.1']]]");
+        $this->setEnv('PCA_REDIS_HOST', 'redis');
+        $this->setEnv('PCA_REDIS_1_HOST', 'localhost');
+        $this->setEnv('PCA_MEMCACHED_PORT', 'tcp://10.0.0.1:11211');
+        $this->setEnv('PCA_MEMCACHED_PORT_11211_TCP_ADDR', '10.0.0.1');
+
+        $this->assertSame([0, 1], array_keys(Config::get('redis', [])));
+        $this->assertSame([0], array_keys(Config::get('memcached', [])));
+    }
+
     public function testEnvNestedForDashboardsWithoutServers(): void {
         $this->setEnv('PCA_APCU_SEPARATOR', '#');
         $this->setEnv('PCA_OPCACHE_WARMUPPATHS', '["/srv/app","/srv/lib"]');

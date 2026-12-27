@@ -2,8 +2,10 @@ FROM alpine:3.25
 
 RUN apk add --no-cache nginx php85-fpm php85-session php85-phar php85-mbstring php85-ctype php85-iconv php85-openssl php85-pdo php85-pdo_sqlite \
     && adduser -u 82 -D -S -H -s /sbin/nologin -G www-data www-data \
-    && mkdir -p /var/www/html/tmp \
-    && chown www-data:www-data /var/www/html/tmp
+    && mkdir -p /var/www/html/tmp /run/nginx /var/log/nginx /var/log/php85 \
+    && chown www-data:root /var/www/html/tmp \
+    && chgrp -R root /etc/nginx/http.d /run/nginx /var/lib/nginx /var/log/nginx /var/log/php85 \
+    && chmod -R g+rwX /var/www/html/tmp /etc/nginx/http.d /run/nginx /var/lib/nginx /var/log/nginx /var/log/php85
 
 RUN printf '[www]\n\
 user = www-data\n\

@@ -49,6 +49,7 @@ final class MemcachedTest extends TestCase {
         Request::post([]);
         Request::files([]);
         putenv('PCA_CONSOLE');
+        putenv('PCA_METRICSDIR');
         putenv('PCA_MEMCACHEDOPTIONS_BLOCKEDCOMMANDS');
         Config::reset();
 
@@ -150,6 +151,14 @@ final class MemcachedTest extends TestCase {
         $dir = Config::get('metricsdir', dirname(__DIR__, 3).'/tmp/metrics');
 
         return $dir.'/memcached_metrics_'.md5($server_name.Config::get('hash', 'pca')).'.db';
+    }
+
+    public function testMetricsThatCannotBeStoredAreAnError(): void {
+        putenv('PCA_METRICSDIR='.__FILE__.'/metrics');
+        Config::reset();
+        Request::get(['metrics' => '']);
+
+        $this->assertStringStartsWith('{"error":', @$this->dashboard->ajax());
     }
 
     /**

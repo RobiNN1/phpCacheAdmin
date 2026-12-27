@@ -169,8 +169,8 @@ trait RedisPanels {
         }
 
         $memory_info = $info['memory'];
-        $used_memory = (int) ($memory_info['used_memory']);
-        $max_memory = (int) ($memory_info['maxmemory']);
+        $used_memory = (int) ($memory_info['used_memory'] ?? 0);
+        $max_memory = (int) ($memory_info['maxmemory'] ?? 0);
         $used_memory_formatted = ['Used', Format::bytes($used_memory)];
 
         if ($max_memory > 0) {

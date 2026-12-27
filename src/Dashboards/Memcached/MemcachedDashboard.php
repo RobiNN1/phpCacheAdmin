@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace RobiNN\Pca\Dashboards\Memcached;
 
+use Exception;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\Csrf;
 use RobiNN\Pca\Dashboards\DashboardException;
@@ -110,7 +111,7 @@ class MemcachedDashboard implements DashboardInterface {
                 'deleteall'       => fn (): string => Csrf::protect($this->deleteAllKeys(...)),
                 'delete'          => fn (): string => Csrf::protect(fn (): string => Helpers::deleteKey(fn (string $key): bool => $this->memcached->delete($key))),
             ]);
-        } catch (DashboardException|MemcachedException $e) {
+        } catch (Exception $e) {
             return Helpers::ajaxError($e->getMessage());
         }
     }

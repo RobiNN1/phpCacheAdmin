@@ -166,6 +166,13 @@ class Config {
             }
         }
 
+        // A variable without the server number (PCA_REDIS_HOST) is not a server.
+        foreach (['redis', 'memcached'] as $list) {
+            if (isset($config[$list])) {
+                $config[$list] = array_filter((array) $config[$list], static fn (mixed $server, int|string $id): bool => is_int($id) && is_array($server), ARRAY_FILTER_USE_BOTH);
+            }
+        }
+
         return $config;
     }
 

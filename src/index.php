@@ -140,6 +140,8 @@ require_once __DIR__.'/_header.php';
                             'Health checks for memory, hit rate, evictions, clients, persistence and replication',
                             'Advanced key management with native CRUD operations',
                             'Copy a key with its TTL and add several items to a list, set, hash, sorted set or stream at once',
+                            'Table or tree view of the keys, grouped by a configurable separator',
+                            'Values formatted, raw or as a hex dump &mdash; gzip, zlib and serialized data are decoded automatically',
                             'Search inside a key &mdash; hash fields, set, list and sorted set members &mdash; big keys are read page by page, never all at once',
                             'Per-field hash TTLs (Redis 7.4) shown and editable in the key view',
                             'Built-in command console to run Redis commands right from the browser',
@@ -201,6 +203,8 @@ require_once __DIR__.'/_header.php';
                             'Visualized analytics for cache hit rates and memory allocation',
                             'Live metrics that keep refreshing while the dashboard is open',
                             'Direct data manipulation (Create, Read, Update, Delete)',
+                            'Table or tree view of the keys, grouped by a configurable separator',
+                            'Values formatted, raw or as a hex dump &mdash; gzip, zlib and serialized data are decoded automatically',
                             'Built-in command console to run Memcached commands right from the browser',
                             'Reliable key export and import, with a summary of what was imported or skipped',
                             'Keyspace analysis by namespace, key size, slab class and client flags',
@@ -289,6 +293,7 @@ require_once __DIR__.'/_header.php';
                                 'Complete shared memory overview',
                                 'Success rate charting',
                                 'Inspect and edit user-cached variables',
+                                'Table or tree view of the keys',
                                 'Cache analysis and health checks',
                                 'Memory map of every shared segment, block by block',
                                 'Namespace and expiry breakdown of cached entries',
@@ -415,17 +420,17 @@ require_once __DIR__.'/_header.php';
                 <div id="docker" class="hidden space-y-6 tab-content">
                     <div>
                         <h3 class="mb-2 text-base font-semibold dark:text-white text-ink">Run with a single command</h3>
-                        <p class="mb-4 text-sm text-body dark:text-gray-400">The fastest way to get started. Pulls the lightweight image and exposes the interface on port 8080.</p>
+                        <p class="mb-4 text-sm text-body dark:text-gray-400">The fastest way to get started. Pulls the lightweight image and makes the interface available at localhost:8080.</p>
 
                         <?php
                         echo command_block([
-                            '<span class="text-purple-300">docker</span> run -p <span class="text-emerald-300">8080:80</span> -d --name phpcacheadmin',
+                            '<span class="text-purple-300">docker</span> run -p <span class="text-emerald-300">127.0.0.1:8080:80</span> -d --name phpcacheadmin',
                             '-e <span class="text-yellow-300">"PCA_REDIS_0_HOST=redis_host"</span>',
                             '-e <span class="text-yellow-300">"PCA_REDIS_0_PORT=6379"</span>',
                             '-e <span class="text-yellow-300">"PCA_MEMCACHED_0_HOST=memcached_host"</span>',
                             '-e <span class="text-yellow-300">"PCA_MEMCACHED_0_PORT=11211"</span>',
                             'robinn/phpcacheadmin',
-                        ], 'docker run -p 8080:80 -d --name phpcacheadmin -e "PCA_REDIS_0_HOST=redis_host" -e "PCA_REDIS_0_PORT=6379" -e "PCA_MEMCACHED_0_HOST=memcached_host" -e "PCA_MEMCACHED_0_PORT=11211" robinn/phpcacheadmin');
+                        ], 'docker run -p 127.0.0.1:8080:80 -d --name phpcacheadmin -e "PCA_REDIS_0_HOST=redis_host" -e "PCA_REDIS_0_PORT=6379" -e "PCA_MEMCACHED_0_HOST=memcached_host" -e "PCA_MEMCACHED_0_PORT=11211" robinn/phpcacheadmin');
                         ?>
 
                         <div class="mt-4 text-sm text-muted dark:text-gray-400">
@@ -532,7 +537,7 @@ require_once __DIR__.'/_header.php';
                 ],
                 [
                     'Is it safe to use in a production environment?',
-                    'Yes, but a proper setup is required. It ships with built-in authentication &mdash; define one or more users in the
+                    'Yes, as long as it stays on your own computer or a private network. Do not put it on the public internet, if you do, it is at your own risk. There is no need to: a local copy can also connect to a production server. AI-powered scanners that search the internet for unprotected tools are widespread now, so an open dashboard will not stay unnoticed for long. Wherever other people can reach it, secure it properly. It ships with built-in authentication &mdash; define one or more users in the
                     <code>authusers</code> option (username =&gt; password) in your config to enable a login screen &mdash; until a user exists, a notice on the dashboard lets you create the first one right away. Alternatively, secure the dashboard behind your own security layer (such as a reverse proxy or an authenticated route). When running it locally without a login, set
                     <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">\'allowedhosts\' =&gt; [\'127.0.0.1\', \'localhost\']</code> to refuse requests for any other host, which protects against DNS rebinding. Set the
                     <code class="py-0.5 px-1.5 text-xs bg-fill rounded-[5px] dark:bg-white/10">auditlog</code> option to a file outside the web root to log every change &mdash; deletes, edits, imports, flushes, console commands and settings &mdash; with the user and IP, never the values. Deleting all keys asks you to type the server name first. Additionally, it supports Redis ACL, a read-only mode for all or only some servers and configurable SCAN limits to prevent blocking the main Redis thread on large databases.',

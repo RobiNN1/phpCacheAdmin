@@ -49,7 +49,7 @@ $faqs = [
     ],
     [
         'Is there a Docker image?',
-        'Yes. Run docker run -p 8080:80 -e "PCA_MEMCACHED_0_HOST=your_host" robinn/phpcacheadmin and open localhost:8080. The image is lightweight and configurable entirely through environment variables.',
+        'Yes. Run docker run -p 127.0.0.1:8080:80 -e "PCA_MEMCACHED_0_HOST=your_host" robinn/phpcacheadmin and open localhost:8080. The image is lightweight and configurable entirely through environment variables.',
     ],
 ];
 

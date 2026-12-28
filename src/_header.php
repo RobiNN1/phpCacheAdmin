@@ -101,7 +101,7 @@ if (!function_exists('breadcrumb_schema')) {
 }
 
 $page_title = $page_title ?? 'phpCacheAdmin - Modern GUI for Redis, Memcached, OPCache & APCu';
-$page_desc = $page_desc ?? 'Modern dashboard & manager for Redis, Memcached, APCu, OPCache and Realpath. A Docker-ready alternative to phpRedisAdmin & opcache-gui with Cluster & ACL.';
+$page_desc = $page_desc ?? 'Manage and monitor Redis, Memcached, APCu, OPCache and Realpath in one dashboard. A Docker-ready alternative to phpRedisAdmin & opcache-gui with Cluster & ACL.';
 $canonical_url = $canonical_url ?? 'https://phpcacheadmin.com/';
 $page_keywords = $page_keywords ?? 'phpCacheAdmin, Redis GUI, Redis Manager, Redis web interface, Memcached Admin, Memcached Manager, OPCache GUI, OPCache Manager, APCu Dashboard, APCu Manager, Realpath Cache, phpRedisAdmin alternative, Redis Commander alternative, Redis Cluster, Valkey GUI, Dragonfly GUI, KeyDB GUI, Docker, PHP cache manager';
 ?>

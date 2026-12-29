@@ -2636,6 +2636,7 @@ abstract class RedisTestCase extends TestCase {
      * @throws Exception|Throwable
      */
     public function testConsoleCommandsWithTheKeyAfterASubcommand(): void {
+        $this->skipBelowRedis('5.0', 'Streams');
         $this->skipOnDragonfly('MEMORY USAGE and OBJECT the same as Redis');
 
         foreach (range(1, 8) as $i) {

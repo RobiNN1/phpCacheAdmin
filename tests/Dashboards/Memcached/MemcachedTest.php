@@ -1812,6 +1812,8 @@ final class MemcachedTest extends TestCase {
      * @throws MemcachedException|ReflectionException
      */
     public function testKeysToExportDecodeTheMetadump(): void {
+        $this->skipBelowMemcached('1.6.10', 'A key with a space');
+
         $this->memcached->set('pu export:é', 'value');
 
         $lines = ['key='.rawurlencode('pu export:é').' exp=-1 la=1 cas=1 fetch=no cls=1 size=70', 'key=pu-gone exp=-1 la=1 cas=1 fetch=no cls=1 size=70'];

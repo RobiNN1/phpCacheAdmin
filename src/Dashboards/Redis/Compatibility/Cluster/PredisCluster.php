@@ -28,9 +28,6 @@ use RuntimeException;
 use Throwable;
 use Traversable;
 
-/**
- * @method bool restore(string $key, int $ttl, string $value)
- */
 class PredisCluster extends PredisClient implements RedisCompatibilityInterface {
     use RedisExtra;
 

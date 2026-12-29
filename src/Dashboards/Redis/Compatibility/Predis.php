@@ -356,7 +356,7 @@ class Predis extends Client implements RedisCompatibilityInterface {
     }
 
     public function execConfig(string $operation, mixed ...$args): mixed {
-        return $this->config($operation, ...$args);
+        return $this->config($operation, ...array_values($args));
     }
 
     /**

@@ -145,6 +145,17 @@ final class APCuHealthTest extends TestCase {
         $this->assertEqualsWithDelta(0.0, $fragmentation['percentage'], PHP_FLOAT_EPSILON);
     }
 
+    public function testTheTextsDependOnTheVersion(): void {
+        $sma = ['num_seg' => 1, 'seg_size' => 8_388_608, 'avail_mem' => 838_860, 'block_lists' => [array_fill(0, 4, ['size' => 1000, 'offset' => 0])]];
+        $old = $this->checks([], $sma);
+        $new = $this->checks(['defragmentations' => 0, 'cleanups' => 0], $sma);
+
+        $this->assertStringContainsString('APCu has no LRU eviction', (string) $old['Memory usage']['suggestion']);
+        $this->assertStringContainsString('removes the expired keys', (string) $new['Memory usage']['suggestion']);
+        $this->assertSame(['critical', 'warning'], [$old['Fragmentation']['status'], $new['Fragmentation']['status']]);
+        $this->assertStringContainsString('5.1.25', (string) $old['Fragmentation']['suggestion']);
+    }
+
     public function testExpungesCheckHealthy(): void {
         $expunges = $this->checks()['Cache full count'];
 
@@ -153,13 +164,14 @@ final class APCuHealthTest extends TestCase {
     }
 
     public function testExpungesCheckCritical(): void {
-        $expunges = $this->checks(['expunges' => 5, 'start_time' => time() - 3600])['Cache full count'];
+        $expunges = $this->checks(['expunges' => 5, 'start_time' => time() - 60])['Cache full count'];
 
         $this->assertSame('critical', $expunges['status']);
         $this->assertStringContainsString('apc.shm_size', (string) $expunges['suggestion']);
+        $this->assertSame('5 expunges, the last one 1 minute ago', $expunges['detail']);
     }
 
-    public function testExpungesCheckWarnsBelowOnePerHour(): void {
+    public function testExpungesCheckWarnsAfterAnHour(): void {
         $expunges = $this->checks(['expunges' => 1, 'start_time' => time() - (3600 * 5)])['Cache full count'];
 
         $this->assertSame('warning', $expunges['status']);

@@ -189,6 +189,15 @@ final class ConfigTest extends TestCase {
         $this->assertSame([0], array_keys(Config::get('memcached', [])));
     }
 
+    public function testEnvServersAreSortedByTheirNumber(): void {
+        $this->setConfig("['redis' => [['host' => '127.0.0.1']]]");
+        $this->setEnv('PCA_REDIS_9_HOST', 'nine');
+        $this->setEnv('PCA_REDIS_10_HOST', 'ten');
+        $this->setEnv('PCA_REDIS_2_HOST', 'two');
+
+        $this->assertSame([0, 2, 9, 10], array_keys(Config::get('redis', [])));
+    }
+
     public function testEnvNestedForDashboardsWithoutServers(): void {
         $this->setEnv('PCA_APCU_SEPARATOR', '#');
         $this->setEnv('PCA_OPCACHE_WARMUPPATHS', '["/srv/app","/srv/lib"]');

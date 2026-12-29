@@ -191,6 +191,8 @@ Redis:
 - `PCA_REDISOPTIONS_BLOCKEDCOMMANDS` Extra commands to refuse in the console, as JSON `["CONFIG SET","SAVE"]` (optional).
 - `PCA_REDISOPTIONS_PUBSUBREFRESH` Refresh interval for the Pub/Sub active channels list, in seconds (optional).
 - `PCA_REDISOPTIONS_PUBSUBWINDOW` How long one Pub/Sub monitor request captures messages, in seconds, 1–10 (optional).
+- `PCA_REDISOPTIONS_SCANTHRESHOLD` Use SCAN automatically instead of KEYS when the database has more keys than this, 1000 keys are retrieved (optional). Default `100000`.
+- `PCA_REDISOPTIONS_SCANSIZE` Always use SCAN and retrieve at most this many keys, regardless of the threshold (optional).
 - `PCA_REDISOPTIONS_MAXSAMPLE` The largest sample size the Analysis and Hot keys tabs accept (optional). Default `500000`.
 - `PCA_REDIS_0_NAME` The server name (optional).
 - `PCA_REDIS_0_HOST` Optional when a path or nodes is specified.
@@ -207,8 +209,6 @@ Redis:
 - `PCA_REDIS_0_AUTHFILE` File with a password, e.g., Docker secrets (optional).
 - `PCA_REDIS_0_PATH` Unix domain socket (optional).
 - `PCA_REDIS_0_DATABASES` Number of databases, use this if the CONFIG command is disabled (optional).
-- `PCA_REDIS_0_SCANTHRESHOLD` Use SCAN automatically instead of KEYS when the database has more keys than this, 1000 keys are retrieved (optional). Default 100_000.
-- `PCA_REDIS_0_SCANSIZE` Always use SCAN and retrieve at most this many keys, regardless of the threshold (optional).
 
 Memcached:
 

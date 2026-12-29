@@ -11,7 +11,7 @@ namespace RobiNN\Pca;
 use RobiNN\Pca\Dashboards\DashboardInterface;
 
 class Admin {
-    public const VERSION = '2.8.1';
+    public const VERSION = '2.8.2';
 
     private readonly Template $template;
 

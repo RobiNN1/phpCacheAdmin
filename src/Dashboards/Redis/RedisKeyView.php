@@ -58,7 +58,8 @@ trait RedisKeyView {
 
         $subsearch = (string) Http::get('subsearch', '', true);
 
-        $view_data = match ($type) {
+        $view_data = match ($this->isTypeSupported($type) ? $type : null) {
+            null => $this->unsupportedViewData($type),
             'list', 'zset', 'hash', 'set', 'stream', 'vectorset' => $this->collectionViewData($key, $type, $mode, $subsearch),
             'string' => $this->stringPreviewData($key, $mode),
             default => $this->stringViewData((string) $this->getAllKeyValues($type, $key), $mode),
@@ -241,6 +242,34 @@ trait RedisKeyView {
                 Format::bytes($this->string_preview_bytes),
                 Format::bytes($length)
             )] + $this->stringViewData($preview, $mode);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function unsupportedViewData(string $type): array {
+        return [
+                'unsupported'  => true,
+                'value_notice' => sprintf('The value of the type "%s" cannot be shown or edited here. The key can be exported, copied or deleted.', $type),
+            ] + $this->stringViewData('', Value::MODE_FORMATTED);
+    }
+
+    /**
+     * The forms would replace a key of an unknown type with an empty string.
+     */
+    private function isTypeSupported(string $type): bool {
+        return $type !== 'other' && in_array($type, $this->redis->data_types, true);
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function hasUnsupportedType(string $key): bool {
+        try {
+            return $key !== '' && $this->keyExists($key) && !$this->isTypeSupported($this->redis->getKeyType($key));
+        } catch (DashboardException) {
+            return false;
+        }
     }
 
     /**
@@ -459,6 +488,11 @@ trait RedisKeyView {
      */
     private function form(): string {
         $old_key = (string) Http::get('key', '', true);
+
+        if ($this->hasUnsupportedType($old_key)) {
+            return $this->template->render('components/alert', ['message' => 'A key of this type cannot be edited here.', 'alert_color' => 'error', 'inline' => true]);
+        }
+
         $type = Http::post('rtype', 'string');
         $index = Http::post('index', '');
         $score = $this->zsetScore(Http::post('score', '0'));
@@ -528,7 +562,7 @@ trait RedisKeyView {
             'types'              => $this->getAllTypes(),
             'type'               => $type,
             'index'              => $index,
-            'score'              => $score,
+            'score'              => $this->zsetScoreText($score),
             'hash_key'           => $hash_key,
             'hash_expire'        => $hash_expire,
             'hash_ttl_supported' => $hash_ttl_supported,

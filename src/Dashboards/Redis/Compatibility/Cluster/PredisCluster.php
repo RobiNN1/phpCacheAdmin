@@ -13,7 +13,9 @@ use InvalidArgumentException;
 use Predis\Client as PredisClient;
 use Predis\Cluster\RedisStrategy;
 use Predis\Collection\Iterator\Keyspace;
+use Predis\Command\CommandInterface;
 use Predis\Command\RawCommand;
+use Predis\Connection\ConnectionException;
 use Predis\Connection\ConnectionInterface;
 use Predis\NotSupportedException;
 use Predis\Response\ServerException;
@@ -36,6 +38,11 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      * @var array<int, PredisClient>
      */
     private array $nodes;
+
+    /**
+     * Index of the first one that answers.
+     */
+    private int $first_node = 0;
 
     /**
      * @var array<int|string, string>
@@ -79,30 +86,58 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         }
 
         try {
-            parent::__construct($this->server['nodes'], $cluster_options);
-
             try {
-                $this->connect();
+                $this->connectNodes($cluster_options);
             } catch (Exception $e) {
                 if (!str_contains($e->getMessage(), 'not allowed in cluster mode')) {
                     throw $e;
                 }
 
                 unset($cluster_options['parameters']['database']); // Everything is in the database 0.
-                parent::__construct($this->server['nodes'], $cluster_options);
-                $this->connect();
+                $this->connectNodes($cluster_options);
             }
 
-            foreach ($this->server['nodes'] as $node) {
-                $this->nodes[] = new PredisClient($scheme.'://'.$node, $cluster_options);
-            }
+            // It finds the other masters on its own, a node that is down would only get its commands.
+            parent::__construct([$this->server['nodes'][$this->first_node]], $cluster_options);
         } catch (Exception $e) {
             throw new DashboardException($e->getMessage().' ['.implode(', ', $this->server['nodes']).']', $e->getCode(), $e);
         }
     }
 
+    /**
+     * One node that answers is enough, the others can be down.
+     *
+     * @param array{cluster: string, parameters: array<string, mixed>} $options
+     *
+     * @throws Exception
+     */
+    private function connectNodes(array $options): void {
+        $this->nodes = [];
+        $error = null;
+
+        foreach ($this->server['nodes'] as $i => $node) {
+            $this->nodes[$i] = new PredisClient($options['parameters']['scheme'].'://'.$node, $options);
+        }
+
+        foreach ($this->nodes as $i => $node) {
+            try {
+                $node->connect();
+                $this->first_node = $i;
+
+                return;
+            } catch (Exception $e) {
+                // The answer of a node says more than a refused connection.
+                $error = $e instanceof ConnectionException ? $error ?? $e : $e;
+            }
+        }
+
+        if ($error instanceof Exception) {
+            throw $error;
+        }
+    }
+
     public function getType(string|int $type): string {
-        return $this->data_types[$type] ?? 'unknown';
+        return $this->data_types[$type] ?? (is_string($type) ? $type : 'unknown');
     }
 
     public function getKeyType(string $key): string {
@@ -324,7 +359,12 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      * @param array<int, float|string> $vector
      */
     public function vectorAdd(string $key, string $element, array $vector, string $attributes = ''): bool {
-        return $this->vadd($key, $vector, $element, attributes: $attributes !== '' ? $attributes : null);
+        // By position, the names of the arguments would be lost.
+        return (bool) $this->__call('vadd', [$key, $vector, $element, null, false, null, null, $attributes !== '' ? $attributes : null]);
+    }
+
+    public function vectorAttributes(string $key, string $element): string {
+        return (string) $this->vgetattr($key, $element, true);
     }
 
     public function vectorRem(string $key, string $element): bool {
@@ -332,7 +372,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
     }
 
     public function rawcommand(string $command, mixed ...$arguments): mixed {
-        return $this->nodes[0]->executeRaw(func_get_args());
+        return $this->nodes[$this->first_node]->executeRaw(func_get_args());
     }
 
     /**
@@ -450,7 +490,11 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         $total = 0;
 
         foreach ($this->nodes as $node) {
-            $total += $node->dbsize();
+            try {
+                $total += $node->dbsize();
+            } catch (Exception) {
+                continue;
+            }
         }
 
         return $total;
@@ -468,7 +512,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
                     throw new InvalidArgumentException('CONFIG GET requires a parameter name.');
                 }
 
-                $result = $this->nodes[0]->executeRaw(['CONFIG', 'GET', $args[0]]);
+                $result = $this->nodes[$this->first_node]->executeRaw(['CONFIG', 'GET', $args[0]]);
 
                 return isset($result[0], $result[1]) ? [$result[0] => $result[1]] : [];
             case 'SET':
@@ -500,7 +544,11 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         $all_logs = [];
 
         foreach ($this->nodes as $node) {
-            $logs = $node->executeRaw(['SLOWLOG', 'GET', (string) $count]);
+            try {
+                $logs = $node->executeRaw(['SLOWLOG', 'GET', (string) $count]);
+            } catch (Exception) {
+                continue;
+            }
 
             if (is_array($logs) && $logs !== []) {
                 array_push($all_logs, ...$logs);
@@ -527,7 +575,11 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         $events = [];
 
         foreach ($this->nodes as $i => $node) {
-            $node_events = $this->parseLatencyLatest($node->executeRaw(['LATENCY', 'LATEST']), (string) $this->server['nodes'][$i]);
+            try {
+                $node_events = $this->parseLatencyLatest($node->executeRaw(['LATENCY', 'LATEST']), (string) $this->server['nodes'][$i]);
+            } catch (Exception) {
+                continue;
+            }
 
             if ($node_events !== []) {
                 array_push($events, ...$node_events);
@@ -544,10 +596,14 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         $samples = [];
 
         foreach ($this->nodes as $i => $node) {
-            $node_samples = $this->parseLatencyHistory(
-                $node->executeRaw(['LATENCY', 'HISTORY', $event]),
-                (string) $this->server['nodes'][$i]
-            );
+            try {
+                $node_samples = $this->parseLatencyHistory(
+                    $node->executeRaw(['LATENCY', 'HISTORY', $event]),
+                    (string) $this->server['nodes'][$i]
+                );
+            } catch (Exception) {
+                continue;
+            }
 
             if ($node_samples !== []) {
                 array_push($samples, ...$node_samples);
@@ -582,14 +638,18 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         $replies = [];
 
         foreach ($this->nodes as $i => $node) {
-            $replies[] = $this->server['nodes'][$i].': '.trim((string) $node->executeRaw($command));
+            try {
+                $replies[] = $this->server['nodes'][$i].': '.trim((string) $node->executeRaw($command));
+            } catch (Exception) {
+                continue;
+            }
         }
 
         return implode("\n\n", $replies);
     }
 
     public function commandExists(string $command): bool {
-        $info = $this->nodes[0]->executeRaw(['COMMAND', 'INFO', $command]);
+        $info = $this->nodes[$this->first_node]->executeRaw(['COMMAND', 'INFO', $command]);
 
         return is_array($info[0] ?? null);
     }
@@ -601,12 +661,16 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         $clients = [];
 
         foreach ($this->nodes as $i => $node) {
-            $self_id = $node->executeRaw(['CLIENT', 'ID']);
-            $node_clients = $this->parseClientList(
-                (string) $node->executeRaw(['CLIENT', 'LIST']),
-                is_numeric($self_id) ? (string) $self_id : null,
-                (string) $this->server['nodes'][$i] // the clients are built from this list, in this order
-            );
+            try {
+                $self_id = $node->executeRaw(['CLIENT', 'ID']);
+                $node_clients = $this->parseClientList(
+                    (string) $node->executeRaw(['CLIENT', 'LIST']),
+                    is_numeric($self_id) ? (string) $self_id : null,
+                    (string) $this->server['nodes'][$i] // the clients are built from this list, in this order
+                );
+            } catch (Exception) {
+                continue;
+            }
 
             if ($node_clients !== []) {
                 array_push($clients, ...$node_clients);
@@ -695,7 +759,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
     }
 
     protected function moduleList(): mixed {
-        return $this->nodes[0]->executeRaw(['MODULE', 'LIST']);
+        return $this->nodes[$this->first_node]->executeRaw(['MODULE', 'LIST']);
     }
 
     /**
@@ -728,7 +792,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
     }
 
     public function publishMessage(string $channel, string $message): int {
-        return (int) $this->nodes[0]->executeRaw(['PUBLISH', $channel, $message]);
+        return (int) $this->nodes[$this->first_node]->executeRaw(['PUBLISH', $channel, $message]);
     }
 
     /**
@@ -737,7 +801,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
      * @return array<int, array{channel: string, message: string, time: int}>
      */
     public function captureMessages(string $pattern, int $seconds, int $limit): array {
-        [$host, $port] = explode(':', (string) $this->server['nodes'][0]) + [1 => '6379'];
+        [$host, $port] = explode(':', (string) $this->server['nodes'][$this->first_node]) + [1 => '6379'];
 
         $server = ['host' => $host, 'port' => (int) $port];
 
@@ -751,6 +815,25 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
     }
 
     /**
+     * Predis does not know the key of every command, the server answers with its slot.
+     *
+     * @throws Throwable
+     */
+    private function firstNodeCommand(CommandInterface $command): mixed {
+        try {
+            return $this->nodes[$this->first_node]->executeCommand($command);
+        } catch (ServerException $e) {
+            if (preg_match('/^MOVED (\d+) /', $e->getMessage(), $moved) !== 1) {
+                throw $e;
+            }
+
+            $command->setSlot((int) $moved[1]);
+
+            return $this->executeCommand($command);
+        }
+    }
+
+    /**
      * @param array<int, string> $args
      *
      * @throws Throwable
@@ -761,7 +844,7 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         try {
             $reply = $this->executeCommand($command);
         } catch (NotSupportedException) {
-            $reply = $this->nodes[0]->executeCommand($command);
+            $reply = $this->firstNodeCommand($command);
         }
 
         return $reply instanceof Status ? $reply->getPayload() : $reply;

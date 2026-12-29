@@ -149,7 +149,7 @@ trait MemcachedKeyView {
         $checksum = Http::post('checksum', '');
         $flags = $this->usesExtension() ? 0 : max(0, min(Http::post('flags', 0), 4_294_967_295));
 
-        if (preg_match('/^[^\s\x00-\x1f]+$/D', $key) !== 1 || strlen($key) > PHPMem::MAX_KEY_LENGTH) {
+        if (($key === '' || $key !== $old_key) && (preg_match('/^[^\s\x00-\x1f]+$/D', $key) !== 1 || strlen($key) > PHPMem::MAX_KEY_LENGTH)) {
             return Helpers::formError(sprintf('The key can have at most %d bytes, without spaces and control characters.', PHPMem::MAX_KEY_LENGTH));
         }
 

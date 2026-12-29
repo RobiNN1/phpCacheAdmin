@@ -96,7 +96,7 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
     }
 
     public function getType(string|int $type): string {
-        return $this->data_types[$type] ?? 'unknown';
+        return $this->data_types[$type] ?? (is_string($type) ? $type : 'unknown');
     }
 
     /**
@@ -309,6 +309,16 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
      */
     public function vectorAdd(string $key, string $element, array $vector, string $attributes = ''): bool {
         return $this->supportsVectorSets() && $this->vadd($key, $vector, $element, $attributes !== '' ? ['SETATTR' => $attributes] : null);
+    }
+
+    /**
+     * @throws RedisException
+     */
+    public function vectorAttributes(string $key, string $element): string {
+        // vgetattr() decodes the JSON.
+        $attributes = $this->supportsVectorSets() ? $this->consoleCommand(['VGETATTR', $key, $element]) : '';
+
+        return is_string($attributes) ? $attributes : '';
     }
 
     /**

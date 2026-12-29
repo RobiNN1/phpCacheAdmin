@@ -110,7 +110,10 @@ trait MemcachedWatcher {
      */
     private function skippedLines(): int {
         try {
-            return (int) ($this->memcached->getServerStats()['log_watcher_skipped'] ?? 0);
+            // getServerStats() would return the numbers from before the capture.
+            preg_match_all('/^STAT (?:log_watcher_skipped|log_worker_dropped) (\d+)/m', $this->memcached->runCommand('stats'), $matches);
+
+            return (int) array_sum($matches[1]);
         } catch (MemcachedException) {
             return 0;
         }

@@ -77,7 +77,7 @@ class Predis extends Client implements RedisCompatibilityInterface {
     }
 
     public function getType(string|int $type): string {
-        return $this->data_types[$type] ?? 'unknown';
+        return $this->data_types[$type] ?? (is_string($type) ? $type : 'unknown');
     }
 
     public function getKeyType(string $key): string {
@@ -240,7 +240,12 @@ class Predis extends Client implements RedisCompatibilityInterface {
      * @param array<int, float|string> $vector
      */
     public function vectorAdd(string $key, string $element, array $vector, string $attributes = ''): bool {
-        return $this->vadd($key, $vector, $element, attributes: $attributes !== '' ? $attributes : null);
+        // By position, the names of the arguments would be lost.
+        return (bool) $this->__call('vadd', [$key, $vector, $element, null, false, null, null, $attributes !== '' ? $attributes : null]);
+    }
+
+    public function vectorAttributes(string $key, string $element): string {
+        return (string) $this->vgetattr($key, $element, true);
     }
 
     public function vectorRem(string $key, string $element): bool {

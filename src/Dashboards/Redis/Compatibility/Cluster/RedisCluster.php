@@ -20,9 +20,19 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
     use RedisExtra;
 
     /**
+     * Commands with the key after a subcommand or a number of keys.
+     */
+    private const KEY_POSITIONS = [
+        'XGROUP' => 2, 'XINFO' => 2, 'MEMORY' => 2, 'OBJECT' => 2, 'BITOP' => 2,
+        'EVAL'   => 3, 'EVALSHA' => 3, 'EVAL_RO' => 3, 'EVALSHA_RO' => 3, 'FCALL' => 3, 'FCALL_RO' => 3,
+    ];
+
+    /**
      * @var array<int, mixed>
      */
     private array $nodes;
+
+    private mixed $first_node = null;
 
     /**
      * @var array<int|string, string>
@@ -103,7 +113,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
     }
 
     public function getType(string|int $type): string {
-        return $this->data_types[$type] ?? 'unknown';
+        return $this->data_types[$type] ?? (is_string($type) ? $type : 'unknown');
     }
 
     /**
@@ -152,6 +162,46 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         $info = $this->aggregatedData($aggregated, $combine);
 
         return $option !== null ? ($info[strtolower($option)] ?? []) : $info;
+    }
+
+    /**
+     * The first one that answers.
+     */
+    private function firstNode(): mixed {
+        if ($this->first_node === null) {
+            $this->first_node = $this->nodes[0];
+
+            foreach ($this->nodes as $node) {
+                try {
+                    if ($this->ping($node) !== false) {
+                        $this->first_node = $node;
+                        break;
+                    }
+                } catch (RedisClusterException) {
+                    continue;
+                }
+            }
+        }
+
+        return $this->first_node;
+    }
+
+    /**
+     * The original one ends with a fatal error when a node is down.
+     *
+     * @return array<int, string>
+     *
+     * @throws RedisClusterException
+     */
+    public function keys(string $pattern): array {
+        $keys = [];
+
+        foreach ($this->nodes as $node) {
+            $reply = $this->rawcommand($node, 'KEYS', $pattern);
+            $keys[] = is_array($reply) ? $reply : [];
+        }
+
+        return array_merge(...$keys);
     }
 
     /**
@@ -350,6 +400,16 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
     /**
      * @throws RedisClusterException
      */
+    public function vectorAttributes(string $key, string $element): string {
+        // vgetattr() decodes the JSON.
+        $attributes = $this->supportsVectorSets() ? $this->consoleCommand(['VGETATTR', $key, $element]) : '';
+
+        return is_string($attributes) ? $attributes : '';
+    }
+
+    /**
+     * @throws RedisClusterException
+     */
     public function vectorRem(string $key, string $element): bool {
         return $this->supportsVectorSets() && $this->vrem($key, $element);
     }
@@ -459,15 +519,15 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         return true;
     }
 
-    /**
-     * @throws RedisClusterException
-     */
     public function databaseSize(): int {
-        $nodes = $this->_masters();
         $total = 0;
 
-        foreach ($nodes as $node) {
-            $total += $this->dbSize($node);
+        foreach ($this->_masters() as $node) {
+            try {
+                $total += $this->dbSize($node);
+            } catch (RedisClusterException) {
+                continue;
+            }
         }
 
         return $total;
@@ -485,7 +545,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
                     throw new InvalidArgumentException('CONFIG GET requires a parameter name.');
                 }
 
-                $result = $this->rawcommand($this->nodes[0], 'CONFIG', 'GET', $args[0]);
+                $result = $this->rawcommand($this->firstNode(), 'CONFIG', 'GET', $args[0]);
 
                 return isset($result[0], $result[1]) ? [$result[0] => $result[1]] : [];
             case 'SET':
@@ -512,14 +572,16 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
 
     /**
      * @return null|array<int, mixed>
-     *
-     * @throws RedisClusterException
      */
     public function getSlowlog(int $count): ?array {
         $all_logs = [];
 
         foreach ($this->nodes as $node) {
-            $logs = $this->rawcommand($node, 'SLOWLOG', 'GET', $count);
+            try {
+                $logs = $this->rawcommand($node, 'SLOWLOG', 'GET', $count);
+            } catch (RedisClusterException) {
+                continue;
+            }
 
             if (is_array($logs) && $logs !== []) {
                 array_push($all_logs, ...$logs);
@@ -627,7 +689,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      * @throws RedisClusterException
      */
     public function commandExists(string $command): bool {
-        $info = $this->rawcommand($this->nodes[0], 'COMMAND', 'INFO', $command);
+        $info = $this->rawcommand($this->firstNode(), 'COMMAND', 'INFO', $command);
 
         return is_array($info[0] ?? null);
     }
@@ -708,7 +770,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      * @throws RedisClusterException
      */
     protected function moduleList(): mixed {
-        return $this->rawcommand($this->nodes[0], 'MODULE', 'LIST');
+        return $this->rawcommand($this->firstNode(), 'MODULE', 'LIST');
     }
 
     /**
@@ -755,7 +817,7 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      * @return array<int, array{channel: string, message: string, time: int}>
      */
     public function captureMessages(string $pattern, int $seconds, int $limit): array {
-        [$host, $port] = $this->nodes[0];
+        [$host, $port] = $this->firstNode();
 
         $server = ['host' => $host, 'port' => (int) $port];
 
@@ -781,7 +843,8 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         $this->setOption(Redis::OPT_REPLY_LITERAL, true);
         $this->clearLastError();
 
-        $target = $args[1] ?? $this->nodes[0];
+        $position = self::KEY_POSITIONS[strtoupper($args[0])] ?? 1;
+        $target = $args[$position] ?? $args[1] ?? $this->firstNode();
         $reply = $this->rawcommand($target, ...$args);
 
         if ($reply === false && ($error = $this->getLastError()) !== null) {

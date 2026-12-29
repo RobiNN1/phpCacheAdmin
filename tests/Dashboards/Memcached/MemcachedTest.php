@@ -1283,6 +1283,52 @@ final class MemcachedTest extends TestCase {
     }
 
     /**
+     * Such keys come from the binary protocol, without the space it is the name of another key.
+     *
+     * @throws MemcachedException
+     */
+    public function testKeyWithASpace(): void {
+        if (version_compare($this->memcached->version(), '1.6.10', '<')) {
+            $this->assertFalse($this->memcached->set('pu-spa ce', 'value'));
+            $this->assertFalse($this->memcached->delete('pu-spa ce'));
+
+            return;
+        }
+
+        $neighbour = 'pu-space';
+        $this->memcached->set($neighbour, 'neighbour');
+
+        foreach (['pu-spa ce', "pu-spa\tce", "pu-spa\r\nce"] as $key) {
+            $this->assertTrue($this->memcached->set($key, 'value', 500));
+            $this->assertTrue($this->memcached->exists($key));
+            $this->assertSame('value', $this->memcached->get($key));
+            $this->assertSame([$key, $neighbour], array_keys($this->memcached->getItems([$key, $neighbour])));
+            $this->assertEqualsWithDelta(500, $this->memcached->getKeyMeta($key)['exp'], 2);
+            $this->assertTrue($this->memcached->touch($key, 100));
+            $this->assertEqualsWithDelta(100, $this->memcached->getItem($key)['exp'], 2);
+
+            $this->assertTrue($this->saveForm(['key' => $key, 'old_key' => $key, 'value' => 'edited']));
+            $this->assertSame('edited', $this->memcached->get($key));
+
+            $this->assertTrue($this->memcached->delete($key));
+            $this->assertFalse($this->memcached->delete($key));
+
+            $this->memcached->set($key, 'value');
+            $this->assertSame(1, $this->memcached->deleteMany([$key]));
+            $this->assertFalse($this->memcached->exists($key));
+            $this->assertSame('neighbour', $this->memcached->get($neighbour));
+        }
+
+        // Too long as base64, the connection has to stay usable.
+        $long = 'pu '.str_repeat('x', 240);
+        $this->assertFalse($this->memcached->set($long, 'flush_all'));
+        $this->assertNull($this->memcached->getItem($long));
+        $this->assertSame('neighbour', $this->memcached->get($neighbour));
+
+        $this->memcached->delete($neighbour);
+    }
+
+    /**
      * @throws MemcachedException
      */
     public function testTooBigValueKeepsTheOldKey(): void {
@@ -1348,6 +1394,14 @@ final class MemcachedTest extends TestCase {
         $this->assertMatchesRegularExpression('/name="flags"[^>]*value="4"/', $form);
 
         $this->memcached->delete($key);
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testServerSettingsKeepTheirDecimals(): void {
+        $this->assertSame(1.25, $this->memcached->getServerStats('settings')['growth_factor']);
+        $this->assertIsInt($this->memcached->getServerStats()['curr_items']);
     }
 
     public function testReadableStats(): void {
@@ -1765,6 +1819,8 @@ final class MemcachedTest extends TestCase {
 
         $this->assertCount(1, $keys);
         $this->assertSame('value', $keys[0]['item']['value']);
+
+        $this->memcached->delete('pu export:é');
     }
 
     /**

@@ -109,7 +109,7 @@ trait RedisCollections {
 
         if ($type === 'zset') {
             foreach ($this->redis->zRange($key, $offset, $stop, ['withscores' => true]) as $member => $score) {
-                $items[] = [(string) $member, (string) $member, (string) $score];
+                $items[] = [(string) $member, (string) $member, $this->zsetScoreText($score)];
             }
 
             return $items;

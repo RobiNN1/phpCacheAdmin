@@ -22,7 +22,7 @@ trait APCuConfiguration {
             'apc.shm_size'         => 'The size of each shared memory segment, with an M/G suffix (e.g. 32M). Some systems limit the size of a single segment.',
             'apc.entries_hint'     => 'A hint about the number of distinct variables that may be stored. Set to 0 to guess automatically.',
             'apc.gc_ttl'           => 'The number of seconds a cache entry may remain on the garbage-collection list. Acts as a failsafe if a process dies while holding a reference to a cached entry.',
-            'apc.ttl'              => 'The number of seconds a cache entry is allowed to idle before it may be removed to make room for a new entry. 0 means entries are only removed when memory is needed.',
+            'apc.ttl'              => 'The number of seconds a cache entry is allowed to idle before it may be removed to make room for a new entry. 0 means idle entries are not removed, only those with an expired TTL of their own.',
             'apc.serializer'       => 'Selects the serializer used for stored values. Default is the built-in "php" serializer. "igbinary" is available when compiled in.',
             'apc.mmap_file_mask'   => 'The mktemp-style file mask passed to the mmap module, determining whether the mmap\'ed region is file-backed or backed by POSIX shared memory.',
             'apc.slam_defense'     => 'On busy servers this reduces the chance of several processes caching the same entry at once (a cache "slam") when it is created or expires.',

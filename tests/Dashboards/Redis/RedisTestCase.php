@@ -13,6 +13,7 @@ use Iterator;
 use JsonException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Predis\Client;
 use ReflectionException;
 use ReflectionProperty;
 use RobiNN\Pca\Config;
@@ -103,6 +104,9 @@ abstract class RedisTestCase extends TestCase {
 
         $this->redis->flushDatabase();
         $this->closeConnection();
+
+        // PHPUnit keeps the tests until the end.
+        unset($this->redis, $this->dashboard);
     }
 
     private function closeConnection(): void {
@@ -669,6 +673,54 @@ abstract class RedisTestCase extends TestCase {
     /**
      * @throws Exception|Throwable
      */
+    public function testEditOfASortedSetMemberKeepsAllDigitsOfTheScore(): void {
+        $key = 'pu-edit-zset-digits';
+        $score = 3674575808458382.0;
+        $this->redis->consoleCommand(['ZADD', $key, '3674575808458382', 'geo']);
+        $this->assertSame($score, (float) $this->redis->zScore($key, 'geo'));
+
+        $this->assertSame('3674575808458382', $this->dashboard->collectionPage('zset', $key, 0, 10)['items'][0][2]);
+
+        Request::get(['db' => 10, 'key' => $key, 'form' => 'edit', 'range' => 'geo']);
+        $this->assertStringContainsString('value="3674575808458382"', $this->dashboard->dashboard());
+
+        $this->saveData(['rtype' => 'zset', 'key' => $key, 'value' => 'geo', 'score' => '3674575808458382']);
+        $this->assertSame($score, (float) $this->redis->zScore($key, 'geo'));
+
+        $this->saveData(['rtype' => 'zset', 'key' => $key, 'value' => 'geo', 'score' => '0.1234567890123456']);
+        $this->assertSame(0.1234567890123456, (float) $this->redis->zScore($key, 'geo'));
+    }
+
+    /**
+     * @throws Exception|Throwable
+     */
+    public function testKeyOfAnUnknownTypeCannotBeEdited(): void {
+        $key = 'pu-edit-unknown';
+
+        try {
+            $this->redis->consoleCommand(['TS.ADD', $key, '1000', '5']);
+        } catch (Throwable) {
+            $this->markTestSkipped('The server has no time series.');
+        }
+
+        $this->assertSame('TSDB-TYPE', $this->redis->getKeyType($key));
+
+        Request::get(['db' => 10, 'view' => 'key', 'key' => $key]);
+        $view = $this->dashboard->dashboard();
+        $this->assertStringContainsString('cannot be shown or edited here', $view);
+        $this->assertStringNotContainsString('form=edit', $view);
+
+        Http::stopRedirect();
+        Request::get(['db' => 10, 'key' => $key, 'form' => 'edit']);
+        Request::post(['submit' => '1', 'rtype' => 'string', 'key' => $key, 'value' => '', 'checksum' => Value::checksum('')]);
+        $this->setCsrfToken();
+        $this->assertStringContainsString('cannot be edited here', $this->dashboard->dashboard());
+        $this->assertSame('TSDB-TYPE', $this->redis->getKeyType($key));
+    }
+
+    /**
+     * @throws Exception|Throwable
+     */
     public function testEditFormOfARemovedMemberIsEmpty(): void {
         $this->redis->sAdd('pu-edit-gone', 'a');
         Request::setGet('member', 'gone');
@@ -1219,6 +1271,26 @@ abstract class RedisTestCase extends TestCase {
         $this->saveData(['rtype' => 'vectorset', 'key' => $key, 'value' => '0.5 0.5 0.5', 'element' => 'bike']);
 
         $this->assertContains('bike', $this->redis->vectorMembers($key, 100));
+    }
+
+    /**
+     * @throws Exception|Throwable
+     */
+    public function testVectorSetRenameKeepsTheAttributes(): void {
+        $key = 'pu-test-vectorset-attributes';
+        $this->vectorSet($key);
+        $this->redis->vectorAdd($key, 'cat', [1.0, 0.2, 0.1], '{"price": 60}');
+        $this->assertSame('{"price": 60}', $this->redis->vectorAttributes($key, 'cat'));
+        $this->assertSame('', $this->redis->vectorAttributes($key, 'dog'));
+
+        Request::setGet('element', 'cat');
+        $this->saveData(['rtype' => 'vectorset', 'key' => $key, 'value' => '[0.5, 0.5, 0.5]', 'element' => 'cat']);
+        $this->assertSame('{"price": 60}', $this->redis->vectorAttributes($key, 'cat'));
+
+        $this->saveData(['rtype' => 'vectorset', 'key' => $key, 'value' => '[0.5, 0.5, 0.5]', 'element' => 'lion']);
+        Request::unsetGet('element');
+        $this->assertSame('{"price": 60}', $this->redis->vectorAttributes($key, 'lion'));
+        $this->assertEqualsCanonicalizing(['lion', 'dog', 'car'], $this->redis->vectorMembers($key, 100));
     }
 
     /**
@@ -1875,11 +1947,11 @@ abstract class RedisTestCase extends TestCase {
         $server = Config::get('redis.0');
 
         if (self::$is_cluster) {
-            $client = sprintf('$r = new Predis\Client(%s, ["cluster" => "redis"]);', var_export(array_values((array) $server['nodes']), true));
+            $client = sprintf('$r = new '.Client::class.'(%s, ["cluster" => "redis"]);', var_export(array_values((array) $server['nodes']), true));
         } else {
             [$host, $port] = self::$is_sentinel ? explode(':', $this->dashboard->sentinel_master) : [(string) $server['host'], (int) ($server['port'] ?? 6379)];
 
-            $client = sprintf('$r = new Predis\Client(["host" => %s, "port" => %d]); $r->select(10);', var_export($host, true), (int) $port);
+            $client = sprintf('$r = new '.Client::class.'(["host" => %s, "port" => %d]); $r->select(10);', var_export($host, true), (int) $port);
         }
 
         $bootstrap = sprintf('require %s; usleep(300000);', var_export(dirname(__DIR__, 3).'/vendor/autoload.php', true));
@@ -2556,6 +2628,30 @@ abstract class RedisTestCase extends TestCase {
         $this->assertSame('PONG', Helpers::mixedToString($this->redis->consoleCommand(['PING'])));
         $this->assertIsArray($this->redis->consoleCommand(['SLOWLOG', 'GET', '1']));
         $this->assertStringContainsString('redis_version', Helpers::mixedToString($this->redis->consoleCommand(['INFO', 'server'])));
+    }
+
+    /**
+     * In a cluster every key can be on another node.
+     *
+     * @throws Exception|Throwable
+     */
+    public function testConsoleCommandsWithTheKeyAfterASubcommand(): void {
+        $this->skipOnDragonfly('MEMORY USAGE and OBJECT the same as Redis');
+
+        foreach (range(1, 8) as $i) {
+            $key = 'pu-console-route-'.$i;
+            $this->redis->consoleCommand(['XADD', $key, '1-1', 'a', 'b']);
+
+            $this->assertSame('OK', Helpers::mixedToString($this->redis->consoleCommand(['XGROUP', 'CREATE', $key, 'group', '0'])));
+            $this->assertIsArray($this->redis->consoleCommand(['XINFO', 'STREAM', $key]));
+            $this->assertIsInt($this->redis->consoleCommand(['MEMORY', 'USAGE', $key]));
+            $this->assertSame('stream', $this->redis->consoleCommand(['OBJECT', 'ENCODING', $key]));
+            $this->assertSame($key, $this->redis->consoleCommand(['EVAL', 'return KEYS[1]', '1', $key]));
+
+            if ($this->redis->checkModule('ReJSON')) {
+                $this->assertSame('OK', Helpers::mixedToString($this->redis->consoleCommand(['JSON.SET', $key.'-json', '$', '{"a":1}'])));
+            }
+        }
     }
 
     /**
@@ -3450,7 +3546,7 @@ abstract class RedisTestCase extends TestCase {
      * @param array<string, string> $query
      * @param array<string, string> $post
      *
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     private function editItem(string $key, string $stored, array $query, array $post): bool {
         Request::get($query);
@@ -3459,7 +3555,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditKeepsTheNewlines(): void {
         $this->redis->set('pu-newline', "a\nb");
@@ -3472,7 +3568,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditOfAMemberWithANewlineReplacesIt(): void {
         $this->redis->sAdd('pu-newline-set', "x\ny");
@@ -3486,7 +3582,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditOfAnEncodedMemberReplacesIt(): void {
         $this->redis->sAdd('pu-encoded-set', (string) gzcompress('old'));
@@ -3499,7 +3595,7 @@ abstract class RedisTestCase extends TestCase {
     /**
      * A text field drops the newline.
      *
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testEditKeepsAFieldNameWithANewline(): void {
         $this->redis->hSet('pu-newline-hash', "x\ny", '1');
@@ -3509,7 +3605,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testNewHashFieldKeepsTheOneWithAnEmptyName(): void {
         $this->redis->hSet('pu-empty-field', '', 'empty');
@@ -3519,7 +3615,7 @@ abstract class RedisTestCase extends TestCase {
     }
 
     /**
-     * @throws Exception
+     * @throws Exception|Throwable
      */
     public function testInfiniteScoreSurvivesAnEdit(): void {
         $this->redis->zAdd('pu-inf', INF, 'member');

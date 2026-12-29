@@ -148,6 +148,15 @@ class Format {
         return '1 second ago';
     }
 
+    /**
+     * All digits, a cast rounds to 14 of them. INF stays as a word.
+     */
+    public static function exact(float $number): string {
+        $text = var_export($number, true);
+
+        return str_ends_with($text, '.0') ? substr($text, 0, -2) : $text;
+    }
+
     public static function number(float $number, int $decimals = 0): string {
         return number_format(
             $number,

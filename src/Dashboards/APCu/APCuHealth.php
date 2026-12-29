@@ -23,9 +23,9 @@ trait APCuHealth {
         $sma ??= $this->smaInfo();
 
         return array_values(array_filter([
-            $this->memoryCheck($sma),
+            $this->memoryCheck($sma, $this->cleansUp($info)),
             $this->hitRateCheck($info),
-            isset($sma['block_lists']) ? $this->fragmentationCheck($sma) : null,
+            isset($sma['block_lists']) ? $this->fragmentationCheck($sma, $this->cleansUp($info)) : null,
             $this->expungesCheck($info),
         ]));
     }
@@ -67,16 +67,28 @@ trait APCuHealth {
     }
 
     /**
+     * Since APCu 5.1.25 a full cache first removes the expired keys and merges the free blocks.
+     *
+     * @param array<string, mixed> $info
+     */
+    private function cleansUp(array $info): bool {
+        return isset($info['defragmentations']);
+    }
+
+    /**
      * @param array<string, mixed> $sma
      *
      * @return array<string, mixed>
      */
-    private function memoryCheck(array $sma): array {
+    private function memoryCheck(array $sma, bool $cleans_up): array {
         $total = (int) ($sma['num_seg'] ?? 1) * (int) ($sma['seg_size'] ?? 0);
         $available = (int) ($sma['avail_mem'] ?? 0);
         $used = $total - $available;
         $utilization = $total > 0 ? ($used / $total) * 100 : 0;
         $status = Helpers::utilizationStatus($utilization);
+        $when_full = $cleans_up
+            ? 'Once it is full, APCu removes the expired keys and if that is not enough, it throws away everything at once'
+            : 'APCu has no LRU eviction, once it is full it throws away everything at once';
 
         return [
             'name'        => 'Memory usage',
@@ -84,7 +96,7 @@ trait APCuHealth {
             'utilization' => round($utilization, 2),
             'status'      => $status,
             'detail'      => Format::bytes($used).' of '.Format::bytes($total).' used',
-            'suggestion'  => $status !== 'healthy' ? 'The cache is filling up. APCu has no LRU eviction, once it is full it throws away everything at once, so increase apc.shm_size.' : '',
+            'suggestion'  => $status !== 'healthy' ? 'The cache is filling up. '.$when_full.', so increase apc.shm_size.' : '',
         ];
     }
 
@@ -115,18 +127,21 @@ trait APCuHealth {
      *
      * @return array<string, mixed>
      */
-    private function fragmentationCheck(array $sma): array {
+    private function fragmentationCheck(array $sma, bool $cleans_up): array {
         $fragmentation = $this->fragmentation($sma);
         $percentage = $fragmentation['percentage'];
 
         $status = match (true) {
-            $percentage > 50 => 'critical',
+            $percentage > 50 && !$cleans_up => 'critical',
             $percentage > 25 => 'warning',
             default => 'healthy',
         };
 
         $detail = Format::number($fragmentation['blocks']).' free blocks, largest '.Format::bytes($fragmentation['largest']).
             ' of '.Format::bytes($fragmentation['free']).' free';
+        $suggestion = $cleans_up
+            ? 'Free memory is scattered across many small blocks. APCu merges them when a new key does not fit, but the cache is locked meanwhile.'
+            : 'Free memory is scattered across many small blocks, so storing a large entry can fail even with free memory left. This version of APCu cannot merge them back, only clearing the cache or updating to 5.1.25 or newer helps.';
 
         return [
             'name'        => 'Fragmentation',
@@ -134,33 +149,33 @@ trait APCuHealth {
             'utilization' => $percentage,
             'status'      => $status,
             'detail'      => $detail,
-            'suggestion'  => $status !== 'healthy' ? 'Free memory is scattered across many small blocks, so storing a large entry can fail even with free memory left. APCu cannot merge them back, only clearing the cache helps. Entries of a more uniform size and fewer deletes reduce it.' : '',
+            'suggestion'  => $status !== 'healthy' ? $suggestion.' Entries of a more uniform size and fewer deletes reduce it.' : '',
         ];
     }
 
     /**
+     * An expunge also resets the start time, a rate since then would be meaningless.
+     *
      * @param array<string, mixed> $info
      *
      * @return array<string, mixed>
      */
     private function expungesCheck(array $info): array {
         $expunges = (int) ($info['expunges'] ?? 0);
-        $uptime = max(1, time() - (int) ($info['start_time'] ?? time()));
-        $per_hour = $expunges / ($uptime / 3600);
+        $last = (int) ($info['start_time'] ?? time());
 
         $status = match (true) {
             $expunges === 0 => 'healthy',
-            $per_hour >= 1 => 'critical',
+            time() - $last < 3600 => 'critical',
             default => 'warning',
         };
 
         return [
-            'name'        => 'Cache full count',
-            'directive'   => 'apc.shm_size',
-            'utilization' => round(min($per_hour * 100, 100), 2),
-            'status'      => $status,
-            'detail'      => Format::number($expunges).' expunges in '.Format::seconds($uptime, false).' ('.Format::number($per_hour, 2).' per hour)',
-            'suggestion'  => $status !== 'healthy' ? 'The cache ran out of memory and was discarded. Every expunge throws away all entries at once, which shows up as a burst of misses, so increase apc.shm_size.' : '',
+            'name'       => 'Cache full count',
+            'directive'  => 'apc.shm_size',
+            'status'     => $status,
+            'detail'     => Format::number($expunges).' expunges'.($expunges > 0 ? ', the last one '.Format::timeDiff($last) : ''),
+            'suggestion' => $status !== 'healthy' ? 'The cache ran out of memory and was discarded. Every expunge throws away all entries at once, which shows up as a burst of misses, so increase apc.shm_size.' : '',
         ];
     }
 

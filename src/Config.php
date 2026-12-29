@@ -170,6 +170,7 @@ class Config {
         foreach (['redis', 'memcached'] as $list) {
             if (isset($config[$list])) {
                 $config[$list] = array_filter((array) $config[$list], static fn (mixed $server, int|string $id): bool => is_int($id) && is_array($server), ARRAY_FILTER_USE_BOTH);
+                ksort($config[$list]); // The variables come in any order.
             }
         }
 

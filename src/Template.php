@@ -19,7 +19,7 @@ use Twig\TwigFilter;
 use Twig\TwigFunction;
 
 class Template {
-    private static ?Template $instance = null;
+    private static ?self $instance = null;
 
     private ?Environment $twig = null;
 

@@ -177,15 +177,20 @@ class RedisDashboard implements DashboardInterface {
 
         $this->template->addGlobal('servers', Helpers::serverSelector($this->servers, $this->current_server));
 
+        $tabs = '';
+
         try {
             $this->redis = $this->connect($this->servers[$this->current_server]);
             $this->template->addGlobal('ajax_panels', true);
             $panels = Helpers::panels($this->getPanelsData());
             $this->template->addGlobal('side', $this->dbSelect().$panels);
 
-            return $this->renderTabs().$this->mainDashboard();
+            $tabs = $this->renderTabs();
+
+            return $tabs.$this->mainDashboard();
         } catch (DashboardException|Exception $e) {
-            return $this->template->render('components/alert', ['message' => htmlspecialchars($e->getMessage()), 'alert_color' => 'error', 'inline' => true]);
+            // The other tabs can still work.
+            return $tabs.$this->template->render('components/alert', ['message' => htmlspecialchars($e->getMessage()), 'alert_color' => 'error', 'inline' => true]);
         }
     }
 }

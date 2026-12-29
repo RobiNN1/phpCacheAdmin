@@ -103,7 +103,7 @@
 
 {% if value is iterable %}
     {{ include('partials/view_key_array.twig') }}
-{% else %}
+{% elseif not unsupported|default(false) %}
     <div class="flex flex-wrap gap-3 justify-between items-center mb-4">
         <span>
             {% if edit_url and not readonly and (editable ?? true) %}

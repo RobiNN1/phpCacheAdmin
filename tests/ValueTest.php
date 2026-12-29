@@ -293,7 +293,7 @@ final class UnserializeProbe {
 
     public int $visible = 1;
 
-    public ?UnserializeProbe $self = null;
+    public ?self $self = null;
 
     public function __wakeup(): void {
         self::$woken = true;

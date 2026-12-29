@@ -147,6 +147,11 @@ interface RedisCompatibilityInterface {
     public function vectorAdd(string $key, string $element, array $vector, string $attributes = ''): bool;
 
     /**
+     * Alias to a vGetAttr(), the JSON as it is stored.
+     */
+    public function vectorAttributes(string $key, string $element): string;
+
+    /**
      * Alias to a vRem().
      */
     public function vectorRem(string $key, string $element): bool;

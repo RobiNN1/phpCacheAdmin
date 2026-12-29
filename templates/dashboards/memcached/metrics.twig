@@ -107,7 +107,12 @@
                 legend: ['Used', 'Limit'],
                 yAxis: {type: 'value', axisLabel: {formatter: '{value} MB'}},
                 series: [
-                    {name: 'Used', type: 'line', data: data.map(p => (p.memory_used / 1048576).toFixed(2)), areaStyle: {}},
+                    {
+                        name: 'Used',
+                        type: 'line',
+                        data: data.map(p => (p.memory_used / 1048576).toFixed(2)),
+                        areaStyle: {}
+                    },
                     {name: 'Limit', type: 'line', data: data.map(p => (p.memory_limit / 1048576).toFixed(2))}
                 ],
             }, timestamps);

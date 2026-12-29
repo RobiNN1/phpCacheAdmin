@@ -11,6 +11,7 @@ namespace RobiNN\Pca\Dashboards\Redis;
 use Exception;
 use InvalidArgumentException;
 use JsonException;
+use RobiNN\Pca\Format;
 use RobiNN\Pca\Http;
 use RuntimeException;
 use Throwable;
@@ -102,7 +103,7 @@ trait RedisTypes {
                 // phpredis returns false and Predis null for a missing member.
                 $score = $member !== '' ? $this->redis->zScore($key, $member) : false;
                 $value = is_scalar($score) && $score !== false ? $member : '';
-                $score = $value !== '' ? $this->zsetScore((string) $score) : 0;
+                $score = $value !== '' ? $this->zsetScore($this->zsetScoreText($score)) : 0;
                 break;
             case 'hash':
                 $hash_key = (string) Http::get('hash_key', '', true);
@@ -197,7 +198,9 @@ trait RedisTypes {
                 $this->checkWrite();
                 break;
             case 'zset':
-                $this->redis->zAdd($key, $options['zset_score'], $value);
+                $score = $options['zset_score'];
+                // Predis would round a float to 14 digits.
+                $this->redis->zAdd($key, is_finite($score) ? Format::exact($score) : $score, $value);
                 $this->checkWrite();
 
                 if ($value !== $old_value && ($old_value !== '' || isset($_GET['range']))) {
@@ -243,7 +246,9 @@ trait RedisTypes {
                     throw new InvalidArgumentException('An element name and a vector of numbers are required.');
                 }
 
-                $this->redis->vectorAdd($key, $element, $vector);
+                // VADD keeps the attributes of an existing element, a renamed one is new.
+                $attributes = $old_element !== '' && $old_element !== $element ? $this->redis->vectorAttributes($key, $old_element) : '';
+                $this->redis->vectorAdd($key, $element, $vector, $attributes);
                 $this->checkWrite();
 
                 if ($old_element !== '' && $old_element !== $element) {
@@ -274,6 +279,10 @@ trait RedisTypes {
             '-inf' => -INF,
             default => (float) $score,
         };
+    }
+
+    private function zsetScoreText(float|int|string|bool|null $score): string {
+        return is_float($score) ? Format::exact($score) : (string) $score;
     }
 
     private function clearWriteError(): void {

@@ -72,22 +72,27 @@ class PHPMem {
      */
     public function set(string $key, mixed $value, int $expiration = 0, int $flags = 0): bool {
         $expiration = $this->expiration($expiration);
-
-        if ($this->memcached instanceof Memcached) {
-            return $this->memcached->set($key, $value, $expiration);
-        }
-
-        $key = $this->cleanKey($key);
+        $wire_key = $this->wireKey($key);
 
         // The server would read the value as another command.
-        if ($key === '' || strlen($key) > self::MAX_KEY_LENGTH) {
+        if ($wire_key === null || strlen($key) > self::MAX_KEY_LENGTH) {
             return false;
         }
 
-        $value = is_scalar($value) ? (string) $value : serialize($value);
-        $raw = $this->runCommand('set '.$key.' '.min(max(0, $flags), 4_294_967_295).' '.$expiration.' '.strlen($value)."\r\n".$value);
+        [$name, $base64] = $wire_key;
 
-        return str_starts_with($raw, 'STORED');
+        if ($base64 === '' && $this->memcached instanceof Memcached) {
+            return $this->memcached->set($key, $value, $expiration);
+        }
+
+        $value = is_scalar($value) ? (string) $value : serialize($value);
+        $flags = min(max(0, $flags), 4_294_967_295);
+
+        if ($base64 !== '') {
+            return str_starts_with($this->runCommand('ms '.$name.' '.strlen($value).' F'.$flags.' T'.$expiration.$base64."\r\n".$value), 'HD');
+        }
+
+        return str_starts_with($this->runCommand('set '.$name.' '.$flags.' '.$expiration.' '.strlen($value)."\r\n".$value), 'STORED');
     }
 
     /**
@@ -100,7 +105,10 @@ class PHPMem {
             return $this->getItem($key)['value'] ?? false;
         }
 
-        $key = $this->cleanKey($key);
+        if ($this->wireKey($key) === null) {
+            return false;
+        }
+
         $this->sendCommand('get '.$key."\r\n");
         $header = $this->readLine();
 
@@ -127,7 +135,11 @@ class PHPMem {
      * @throws MemcachedException
      */
     public function getItem(string $key): ?array {
-        $key = $this->cleanKey($key);
+        $wire_key = $this->wireKey($key);
+
+        if ($wire_key === null) {
+            return null;
+        }
 
         if (!$this->hasMetaCommands()) {
             $raw = $this->runCommand('gets '.$key);
@@ -153,7 +165,7 @@ class PHPMem {
             ];
         }
 
-        $item = $this->parseMetaItem($this->runCommand('mg '.$key.' '.self::ITEM_FLAGS));
+        $item = $this->parseMetaItem($this->runCommand('mg '.$wire_key[0].' '.self::ITEM_FLAGS.$wire_key[1]));
 
         if ($item !== null) {
             $item['value'] = $this->decode($item['value'], $item['flags']);
@@ -190,14 +202,24 @@ class PHPMem {
         }
 
         $commands = '';
+        $sent = [];
 
         foreach ($keys as $key) {
-            $commands .= 'mg '.$this->cleanKey($key).' '.self::ITEM_FLAGS."\r\n";
+            $wire_key = $this->wireKey($key);
+
+            if ($wire_key !== null) {
+                $commands .= 'mg '.$wire_key[0].' '.self::ITEM_FLAGS.$wire_key[1]."\r\n";
+                $sent[] = $key;
+            }
+        }
+
+        if ($sent === []) {
+            return [];
         }
 
         $this->sendCommand($commands);
 
-        foreach ($keys as $key) {
+        foreach ($sent as $key) {
             $items[$key] = $this->parseMetaItem($this->readMetaValue($this->readLine()));
         }
 
@@ -225,12 +247,17 @@ class PHPMem {
      * @throws MemcachedException
      */
     public function touch(string $key, int $expiration): bool {
-        $key = $this->cleanKey($key);
+        $wire_key = $this->wireKey($key);
+
+        if ($wire_key === null) {
+            return false;
+        }
+
         $expiration = $this->expiration($expiration);
 
         // "touch" counts as a fetch, "mg" with "u" changes only the TTL.
         if ($this->hasMetaCommands()) {
-            return $this->runCommand('mg '.$key.' T'.$expiration.' u') === 'HD';
+            return $this->runCommand('mg '.$wire_key[0].' T'.$expiration.' u'.$wire_key[1]) === 'HD';
         }
 
         return $this->runCommand('touch '.$key.' '.$expiration) === 'TOUCHED';
@@ -242,7 +269,13 @@ class PHPMem {
      * @throws MemcachedException
      */
     public function delete(string $key): bool {
-        return $this->runCommand('delete '.$this->cleanKey($key)) === 'DELETED';
+        $wire_key = $this->wireKey($key);
+
+        if ($wire_key === null) {
+            return false;
+        }
+
+        return in_array($this->runCommand($this->deleteCommand($wire_key)), ['DELETED', 'HD'], true);
     }
 
     /**
@@ -260,13 +293,13 @@ class PHPMem {
         $buffered = 0;
 
         foreach ($keys as $key) {
-            $key = $this->cleanKey($key);
+            $wire_key = $this->wireKey($key);
 
-            if ($key === '') {
+            if ($wire_key === null) {
                 continue;
             }
 
-            $buffer .= 'delete '.$key." noreply\r\n";
+            $buffer .= $this->deleteCommand($wire_key).($wire_key[1] === '' ? ' noreply' : ' q')."\r\n";
             $sent++;
 
             if (++$buffered >= $batch) {
@@ -325,7 +358,7 @@ class PHPMem {
         foreach (explode("\r\n", $raw) as $line) {
             if (str_starts_with($line, 'STAT')) {
                 [, $key, $value] = explode(' ', $line, 3);
-                $stats[$key] = is_numeric($value) ? (int) $value : $value;
+                $stats[$key] = is_numeric($value) ? $value + 0 : $value;
             }
         }
 
@@ -511,10 +544,14 @@ class PHPMem {
      * @throws MemcachedException
      */
     public function getKeyMeta(string $key): array {
-        $key = $this->cleanKey($key);
+        $wire_key = $this->wireKey($key);
+
+        if ($wire_key === null) {
+            return [];
+        }
 
         if ($this->hasMetaCommands()) {
-            $raw = $this->runCommand('mg '.$key.' s t l h f c u');
+            $raw = $this->runCommand('mg '.$wire_key[0].' s t l h f c u'.$wire_key[1]);
 
             if (!str_starts_with($raw, 'HD')) {
                 return [];
@@ -591,12 +628,18 @@ class PHPMem {
      * @throws MemcachedException
      */
     public function exists(string $key): bool {
+        $wire_key = $this->wireKey($key);
+
+        if ($wire_key === null) {
+            return false;
+        }
+
         if ($this->hasMetaCommands()) {
-            return str_starts_with($this->runCommand('mg '.$this->cleanKey($key).' u'), 'HD');
+            return str_starts_with($this->runCommand('mg '.$wire_key[0].' u'.$wire_key[1]), 'HD');
         }
 
         if (version_compare($this->version(), '1.5.19', '>=')) {
-            return str_starts_with($this->runCommand('me '.$this->cleanKey($key)), 'ME ');
+            return str_starts_with($this->runCommand('me '.$key), 'ME ');
         }
 
         return $this->get($key) !== false;
@@ -621,10 +664,25 @@ class PHPMem {
     }
 
     /**
-     * Whitespace and control characters are not allowed in keys of the text protocol.
+     * Keys with whitespace or control characters can only be sent as base64, since 1.6.10.
+     *
+     * @return array{0: string, 1: string}|null The key with the flag of a meta command, null when the server cannot address it.
+     *
+     * @throws MemcachedException
      */
-    private function cleanKey(string $key): string {
-        return preg_replace('/[\s\x00-\x1f]+/', '', $key);
+    private function wireKey(string $key): ?array {
+        if (preg_match('/[\x00-\x20\x7f]/', $key) !== 1) {
+            return $key === '' ? null : [$key, ''];
+        }
+
+        return version_compare($this->version(), '1.6.10', '>=') ? [base64_encode($key), ' b'] : null;
+    }
+
+    /**
+     * @param array{0: string, 1: string} $wire_key
+     */
+    private function deleteCommand(array $wire_key): string {
+        return ($wire_key[1] === '' ? 'delete ' : 'md ').$wire_key[0].$wire_key[1];
     }
 
     /**

@@ -332,7 +332,7 @@ trait RedisTypes {
      * @throws Exception
      */
     private function storeHashFieldTtl(string $key, string $field, mixed $ttl): void {
-        if (!is_numeric($ttl) || !$this->isCommandSupported('HTTL')) {
+        if (!is_numeric($ttl) || !$this->supportsHashFieldTtl()) {
             return;
         }
 

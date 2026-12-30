@@ -110,7 +110,7 @@ trait RedisTrait {
                 'policy'            => $this->fieldValues($info['memory'] ?? [], 'maxmemory_policy')[0] ?? '',
                 'keys'              => $this->isCommandSupported('KEYS'),
                 'memory'            => $this->isCommandSupported('MEMORY'),
-                'hash_ttl'          => $this->isCommandSupported('HTTL'),
+                'hash_ttl'          => $this->supportsHashFieldTtl(),
                 'latency_threshold' => $threshold,
                 'json'              => $this->redis->checkModule('ReJSON'),
                 'vectorset'         => $this->redis->checkModule('vectorset'),
@@ -139,7 +139,7 @@ trait RedisTrait {
             $feature('Type filter in SCAN', $since('6.0'), 'SCAN TYPE, Redis skips the other types', 'filtered after the scan, needs 6.0'),
             $feature('Key sizes', $server['memory'], 'MEMORY USAGE, in the key list, namespaces and Analysis', 'MEMORY is disabled or needs 4.0'),
             $feature('Hot keys by use', $lfu, 'OBJECT FREQ under '.$server['policy'], $dragonfly ? 'Dragonfly has no OBJECT' : 'ranked by idle time, an LFU maxmemory-policy counts the accesses'),
-            $feature('Hash field TTL', $server['hash_ttl'], 'HTTL, per field in the key view', 'needs 7.4'),
+            $feature('Hash field TTL', $server['hash_ttl'], 'HTTL, per field in the key view', 'needs Redis 7.4, and Predis or phpredis 6.3'),
             $feature('Latency percentiles', $since('7.0') && !$dragonfly, 'INFO latencystats in the Latency tab', $dragonfly ? 'Dragonfly tracks only the averages' : 'needs 7.0'),
             $feature('Latency monitor', $threshold !== null && $threshold > 0, 'events over '.$threshold.' ms', match (true) {
                 $dragonfly => 'Dragonfly has no latency monitor',

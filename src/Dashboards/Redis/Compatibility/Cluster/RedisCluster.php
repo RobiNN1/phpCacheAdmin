@@ -23,8 +23,9 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      * Commands with the key after a subcommand or a number of keys.
      */
     private const KEY_POSITIONS = [
-        'XGROUP' => 2, 'XINFO' => 2, 'MEMORY' => 2, 'OBJECT' => 2, 'BITOP' => 2,
-        'EVAL'   => 3, 'EVALSHA' => 3, 'EVAL_RO' => 3, 'EVALSHA_RO' => 3, 'FCALL' => 3, 'FCALL_RO' => 3,
+        'XGROUP' => 2, 'XINFO' => 2, 'MEMORY' => 2, 'OBJECT' => 2, 'BITOP' => 2, 'DEBUG' => 2,
+        'ZUNION' => 2, 'ZINTER' => 2, 'ZDIFF' => 2, 'ZINTERCARD' => 2, 'SINTERCARD' => 2, 'LMPOP' => 2, 'ZMPOP' => 2,
+        'EVAL'   => 3, 'EVALSHA' => 3, 'EVAL_RO' => 3, 'EVALSHA_RO' => 3, 'FCALL' => 3, 'FCALL_RO' => 3, 'BLMPOP' => 3, 'BZMPOP' => 3,
     ];
 
     /**
@@ -843,7 +844,13 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         $this->setOption(Redis::OPT_REPLY_LITERAL, true);
         $this->clearLastError();
 
-        $position = self::KEY_POSITIONS[strtoupper($args[0])] ?? 1;
+        $command = strtoupper($args[0]);
+        $position = self::KEY_POSITIONS[$command] ?? 1;
+
+        if ($command === 'XREAD' || $command === 'XREADGROUP') {
+            $position = (int) array_search('STREAMS', array_map(strtoupper(...), $args), true) + 1;
+        }
+
         $target = $args[$position] ?? $args[1] ?? $this->firstNode();
         $reply = $this->rawcommand($target, ...$args);
 

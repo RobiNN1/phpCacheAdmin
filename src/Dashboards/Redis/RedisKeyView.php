@@ -215,7 +215,7 @@ trait RedisKeyView {
      * @throws Exception
      */
     private function hashFieldTtls(string $key, string $type, array $items): array {
-        if ($type !== 'hash' || $items === [] || !$this->isCommandSupported('HTTL')) {
+        if ($type !== 'hash' || $items === [] || !$this->supportsHashFieldTtl()) {
             return [];
         }
 
@@ -547,7 +547,7 @@ trait RedisKeyView {
             return $this->template->render('components/alert', ['message' => Value::binaryMessage(), 'alert_color' => 'error', 'inline' => true]);
         }
 
-        $hash_ttl_supported = $this->isCommandSupported('HTTL');
+        $hash_ttl_supported = $this->supportsHashFieldTtl();
         $hash_expire = $refused ? Http::post('hash_expire', -1) : -1;
 
         if (!$refused && $hash_ttl_supported && $hash_key !== '') {

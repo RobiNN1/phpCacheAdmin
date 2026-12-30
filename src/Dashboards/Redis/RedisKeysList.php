@@ -372,6 +372,13 @@ trait RedisKeysList {
     }
 
     /**
+     * phpredis has it since 6.3.
+     */
+    private function supportsHashFieldTtl(): bool {
+        return is_callable([$this->redis, 'httl']) && $this->isCommandSupported('HTTL');
+    }
+
+    /**
      * @param array<int|string, mixed> $keys
      * @param bool                     $access Also read the LFU counter and the idle time, see pipelineKeys().
      *

@@ -11,6 +11,8 @@
  * Copy this single file anywhere the web server serves PHP, set the token below (or the PCA_REMOTE_TOKEN environment variable)
  * and add the URL with the same token to the "remoteservers" option of the dashboard.
  *
+ * For better security, rename this file to something hard to guess, e.g. status-9f3ac71e.php.
+ *
  * It is read-only: nothing is changed or deleted, and cached values are never returned, only the statistics and key names.
  */
 

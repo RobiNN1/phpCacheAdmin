@@ -135,6 +135,8 @@ To monitor another server, copy [pca-remote.php](pca-remote.php) to it, somewher
 as the application whose caches you want to see. Set a token of at least 32 characters in the file or in the
 `PCA_REMOTE_TOKEN` environment variable, e.g. `php -r "echo bin2hex(random_bytes(32));"`.
 
+For better security, also rename the file to something hard to guess, e.g. `status-9f3ac71e.php`, and use that name in the `url`.
+
 Then add the server to `remoteservers` in the [config](https://github.com/RobiNN1/phpCacheAdmin/blob/master/config.dist.php):
 
 ```php

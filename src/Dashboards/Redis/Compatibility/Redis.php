@@ -78,7 +78,12 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
                 $this->auth($credentials);
             }
 
-            $this->select($server['database'] ?? 0);
+            $database = (int) ($server['database'] ?? 0);
+
+            // The connection would stay in the database 0.
+            if ($database !== 0 && !$this->select($database)) {
+                throw new RedisException($this->getLastError() ?? 'DB '.$database.' cannot be selected');
+            }
         } catch (RedisException $e) {
             $connection = $server['path'] ?? $server['host'].':'.$server['port'];
             throw new DashboardException($e->getMessage().' ['.$connection.']', $e->getCode(), $e);

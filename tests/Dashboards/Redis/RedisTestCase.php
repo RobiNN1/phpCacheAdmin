@@ -1836,6 +1836,24 @@ abstract class RedisTestCase extends TestCase {
         $this->assertSame(['1', '8', '64'], array_column($items['rows'], 'bucket'));
     }
 
+    /**
+     * It must not end up in the database 0.
+     *
+     * @throws Exception
+     */
+    public function testMissingDatabase(): void {
+        if (self::$is_cluster) {
+            $this->markTestSkipped('A cluster can have only one database.');
+        }
+
+        Request::setGet('db', 9999);
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessageIsOrContains('DB index is out of range');
+
+        $this->dashboard->connect((array) Config::get('redis.0', []))->databaseSize();
+    }
+
     public function testKeySizeDistributionOfAnEmptyDatabase(): void {
         $this->assertNull($this->dashboard->keySizeDistribution($this->keysizesSection(), 5));
         $this->assertNull($this->dashboard->keySizeDistribution([]));

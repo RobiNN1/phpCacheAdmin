@@ -3288,6 +3288,16 @@ abstract class RedisTestCase extends TestCase {
         $this->assertEqualsWithDelta(75.0, $data['keyspace']['recent'], 0.001);
     }
 
+    public function testServerVersion(): void {
+        $version = fn (array $info): string => $this->callPrivate($this->dashboard, 'getVersionAndMode', ['redis_version' => '8.10.0', 'redis_mode' => 'standalone'] + $info)[0];
+
+        $this->assertSame('8.10.0', $version([]));
+        $this->assertSame('Valkey 9.0.1 (Redis 8.10.0)', $version(['valkey_version' => '9.0.1']));
+        $this->assertSame('Dragonfly 1.30.0 (Redis 8.10.0)', $version(['dragonfly_version' => 'df-v1.30.0']));
+        $this->assertSame('KiviDB 1.3.3 (Redis 8.10.0)', $version(['valkey_version' => '9.0.1', 'kividb_version' => '1.3.3']));
+        $this->assertSame('KeyDB 8.10.0', $version(['executable' => '/usr/bin/keydb-server']));
+    }
+
     /**
      * @throws Exception
      */

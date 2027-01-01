@@ -294,6 +294,40 @@ jobs:
       - name: Execute tests
         run: vendor/bin/phpunit tests/Dashboards/Redis
 
+  tests-kividb:
+    runs-on: ubuntu-latest
+    services:
+      kividb:
+        image: kividb/kividb:v1.3.3-full # Lua is only in the -full image
+        ports:
+          - 6379:6380
+
+    strategy:
+      fail-fast: true
+      matrix:
+        php: [ '8.2', '8.6' ]
+        stability: [ prefer-stable ]
+
+    name: PHP ${{ matrix.php }} (KiviDB)
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: redis
+          coverage: none
+        env:
+          REDIS_CONFIGURE_OPTS: --enable-redis --enable-redis-igbinary --enable-redis-msgpack --enable-redis-lzf --with-liblzf --enable-redis-zstd --with-libzstd --enable-redis-lz4 --with-liblz4
+          REDIS_LIBS: liblz4-dev, liblzf-dev, libzstd-dev
+
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-interaction --no-progress
+      - name: Execute tests
+        run: vendor/bin/phpunit tests/Dashboards/Redis
+
   tests-minimum:
     runs-on: ubuntu-latest
     services:

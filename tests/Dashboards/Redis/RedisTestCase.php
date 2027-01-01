@@ -1849,7 +1849,7 @@ abstract class RedisTestCase extends TestCase {
         Request::setGet('db', 9999);
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessageIsOrContains('DB index is out of range');
+        $this->expectExceptionMessageMatches('/DB index is out of range/');
 
         $this->dashboard->connect((array) Config::get('redis.0', []))->databaseSize();
     }

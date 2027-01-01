@@ -39,7 +39,7 @@
 
 ### Redis
 
-- Works with **Valkey**, **KeyDB**, **Dragonfly** and **KiviDB** as well.
+- Works with **Valkey**, **KeyDB** and **Dragonfly** as well.
 - Works with both **phpredis** and **Predis** clients.
 - View, add, edit, and delete keys. Supports all Redis data types, including **vector sets**.
 - Search within a key's sub-items (hash fields, set/list/sorted set members).

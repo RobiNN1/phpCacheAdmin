@@ -298,7 +298,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       kividb:
-        image: kividb/kividb:v1.3.3-full # Lua is only in the -full image
+        image: kividb/kividb:latest-full # Lua is only in the -full image
         ports:
           - 6379:6380
 

@@ -3825,7 +3825,7 @@ abstract class RedisTestCase extends TestCase {
             $acl('SETUSER', 'pu-limited', 'reset', 'on', '>pu-pass', '~*', '&*', '+@all', ...$rules);
 
             $dashboard = new RedisDashboard(new Template(), $this->client);
-            $redis = $dashboard->connect(['username' => 'pu-limited', 'password' => 'pu-pass', 'database' => self::$is_cluster ? 0 : 10] + $config);
+            $redis = $dashboard->connect(['username' => 'pu-limited', 'password' => 'pu-pass', 'database' => 10] + $config);
 
             foreach ($refused as $command) {
                 $this->assertFalse($this->redis->isRefused($command), $command[0]);

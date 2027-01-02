@@ -258,16 +258,16 @@ interface RedisCompatibilityInterface {
     public function memoryDoctor(): string;
 
     /**
-     * Check if the server supports a command.
+     * Check if the server supports a command, null when it does not tell.
      */
-    public function commandExists(string $command): bool;
+    public function commandExists(string $command): ?bool;
 
     /**
      * Whether an ACL or a managed service refuses the command. It is only queued in a transaction, so it does not run.
      *
      * @param array<int, string> $command
      */
-    public function isRefused(array $command): bool;
+    public function isRefused(array $command): ?bool;
 
     /**
      * Get the connected clients with the dashboard's own connection marked.

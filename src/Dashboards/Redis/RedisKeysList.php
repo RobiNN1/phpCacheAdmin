@@ -364,10 +364,10 @@ trait RedisKeysList {
     public function isCommandSupported(string $command): bool {
         static $supported = [];
 
-        // Managed services (ElastiCache, ...) or an ACL often refuse these.
+        // Managed services or an ACL often refuse these.
         $restricted = [
             'CLIENT'     => ['CLIENT', 'LIST'],
-            'CONFIG'     => ['CONFIG', 'GET', 'maxmemory'],
+            'CONFIG'     => ['CONFIG', 'GET', 'slowlog-max-len'],
             'KEYS'       => ['KEYS', '*'],
             'LATENCY'    => ['LATENCY', 'LATEST'],
             'MEMORY'     => ['MEMORY', 'USAGE', 'pca'],
@@ -377,11 +377,23 @@ trait RedisKeysList {
             'SLOWLOG'    => ['SLOWLOG', 'LEN'],
         ];
 
-        try {
-            return $supported[$command] ??= $this->redis->commandExists(strtolower($command)) && !(isset($restricted[$command]) && $this->redis->isRefused($restricted[$command]));
-        } catch (Exception) {
-            return false;
+        if (isset($supported[$command])) {
+            return $supported[$command];
         }
+
+        try {
+            $exists = $this->redis->commandExists(strtolower($command));
+        } catch (Exception) {
+            $exists = null;
+        }
+
+        $refused = null;
+
+        if ($exists === null || ($exists && isset($restricted[$command]))) {
+            $refused = $this->redis->isRefused($restricted[$command] ?? [$command]);
+        }
+
+        return $supported[$command] = $refused === null ? $exists === true : !$refused;
     }
 
     /**

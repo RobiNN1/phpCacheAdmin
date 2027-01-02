@@ -655,15 +655,15 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
             $this->nodes[$this->first_node]->executeCommand(RawCommand::create(...$command));
 
             return null;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             return $e->getMessage();
         }
     }
 
-    public function commandExists(string $command): bool {
+    public function commandExists(string $command): ?bool {
         $info = $this->nodes[$this->first_node]->executeRaw(['COMMAND', 'INFO', $command]);
 
-        return is_array($info[0] ?? null);
+        return $this->commandFound($info);
     }
 
     /**

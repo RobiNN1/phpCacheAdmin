@@ -29,15 +29,29 @@ trait RedisExtra {
     /**
      * @param array<int, string> $command
      */
-    public function isRefused(array $command): bool {
+    public function isRefused(array $command): ?bool {
         if ($this->commandError(['MULTI']) !== null) {
-            return false;
+            return null;
         }
 
         $error = $this->commandError($command);
         $this->commandError(['DISCARD']);
 
-        return $error !== null && preg_match('/^NOPERM|unknown (sub)?command/i', $error) === 1;
+        // Some proxies refuse in a transaction commands that they otherwise allow, these can really be run.
+        $harmless = in_array($command[0], ['CLIENT', 'CONFIG', 'LATENCY', 'MEMORY', 'OBJECT', 'SLOWLOG'], true);
+
+        if ($error !== null && $harmless && !str_starts_with($error, 'NOPERM')) {
+            $error = $this->commandError($command);
+        }
+
+        return $error !== null && preg_match('/^NOPERM|unknown (sub)?command|not available'.($harmless ? '|not (allowed|support)|unsupported command' : '').'/i', $error) === 1;
+    }
+
+    /**
+     * Null when COMMAND INFO is refused or always empty, as in some managed services.
+     */
+    protected function commandFound(mixed $info): ?bool {
+        return is_array($info) && $info !== [] ? is_array(reset($info)) : null;
     }
 
     /**

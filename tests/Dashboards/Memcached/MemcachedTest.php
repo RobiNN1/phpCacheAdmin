@@ -57,6 +57,13 @@ final class MemcachedTest extends TestCase {
         @unlink($this->consoleHistoryFile());
     }
 
+    /**
+     * @throws MemcachedException
+     */
+    public static function tearDownAfterClass(): void {
+        (new PHPMem(['host' => Config::get('memcached.0.host'), 'port' => Config::get('memcached.0.port')]))->flush();
+    }
+
     private function consoleHistoryFile(): string {
         $name = 'memcached_history_'.md5(Helpers::getServerId(Config::get('memcached.0')).Config::get('hash', 'pca')).'.json';
 

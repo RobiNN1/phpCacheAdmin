@@ -14,6 +14,8 @@ use JsonException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Predis\Client;
+use RedisClusterException;
+use RedisException;
 use ReflectionException;
 use ReflectionProperty;
 use RobiNN\Pca\Config;
@@ -3288,6 +3290,9 @@ abstract class RedisTestCase extends TestCase {
         $this->assertEqualsWithDelta(75.0, $data['keyspace']['recent'], 0.001);
     }
 
+    /**
+     * @throws ReflectionException
+     */
     public function testServerVersion(): void {
         $version = fn (array $info): string => $this->callPrivate($this->dashboard, 'getVersionAndMode', ['redis_version' => '8.10.0', 'redis_mode' => 'standalone'] + $info)[0];
 
@@ -3837,6 +3842,18 @@ abstract class RedisTestCase extends TestCase {
 
             // The transactions of the checks are closed.
             $this->assertSame('value', $redis->get('pu-refused:1'));
+
+            // Without COMMAND INFO the server does not tell which commands exist.
+            $acl('SETUSER', 'pu-limited', '-command');
+
+            try {
+                $this->assertNull($redis->commandExists('copy'));
+            } catch (RedisException|RedisClusterException $e) {
+                $this->assertStringContainsString('NOPERM', $e->getMessage());
+            }
+
+            $this->assertFalse($redis->isRefused(['COPY']));
+            $this->assertTrue($redis->isRefused(['PU-MISSING']));
         } finally {
             $acl('DELUSER', 'pu-limited');
         }

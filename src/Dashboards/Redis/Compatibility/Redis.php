@@ -501,10 +501,10 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
         }
     }
 
-    public function commandExists(string $command): bool {
+    public function commandExists(string $command): ?bool {
         $info = $this->rawcommand('COMMAND', 'INFO', $command);
 
-        return is_array($info[0] ?? null);
+        return $this->commandFound($info);
     }
 
     /**

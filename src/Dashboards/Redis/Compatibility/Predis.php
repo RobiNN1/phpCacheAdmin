@@ -403,15 +403,15 @@ class Predis extends Client implements RedisCompatibilityInterface {
             $this->executeCommand(RawCommand::create(...$command));
 
             return null;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             return $e->getMessage();
         }
     }
 
-    public function commandExists(string $command): bool {
+    public function commandExists(string $command): ?bool {
         $info = $this->rawcommand('COMMAND', 'INFO', $command);
 
-        return is_array($info[0] ?? null);
+        return $this->commandFound($info);
     }
 
     /**

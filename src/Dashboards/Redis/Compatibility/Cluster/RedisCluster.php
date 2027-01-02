@@ -480,9 +480,6 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         return is_int($size) ? $size : 0;
     }
 
-    /**
-     * @throws RedisClusterException
-     */
     public function keyEncoding(string $key): string {
         try {
             $encoding = $this->object('encoding', $key);
@@ -708,10 +705,10 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
     /**
      * @throws RedisClusterException
      */
-    public function commandExists(string $command): bool {
+    public function commandExists(string $command): ?bool {
         $info = $this->rawcommand($this->firstNode(), 'COMMAND', 'INFO', $command);
 
-        return is_array($info[0] ?? null);
+        return $this->commandFound($info);
     }
 
     /**

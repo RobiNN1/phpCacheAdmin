@@ -326,7 +326,7 @@ trait RedisTrait {
      */
     private function slowlogTab(): array {
         if (!$this->isCommandSupported('SLOWLOG')) {
-            return ['tab_error' => 'Slowlog is disabled on your server.'];
+            return ['tab_error' => 'The SLOWLOG command is not available on your server, or the user is not allowed to run it.'];
         }
 
         if (isset($_POST['resetlog'])) {

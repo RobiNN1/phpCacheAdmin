@@ -26,7 +26,7 @@ trait RedisLatency {
      */
     private function latencyTab(): array {
         if (!$this->isCommandSupported('LATENCY')) {
-            return ['tab_error' => 'The LATENCY command is disabled on your server.'];
+            return ['tab_error' => 'The LATENCY command is not available on your server, or the user is not allowed to run it.'];
         }
 
         $this->latencyActions();

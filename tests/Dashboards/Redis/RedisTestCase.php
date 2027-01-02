@@ -3792,4 +3792,53 @@ abstract class RedisTestCase extends TestCase {
 
         $this->assertStringNotContainsString('pu-secret', (string) file_get_contents($this->consoleHistoryFile()));
     }
+
+    /**
+     * Managed services refuse the same commands.
+     *
+     * @throws Exception|Throwable
+     */
+    public function testRefusedCommands(): void {
+        $this->skipBelowRedis('7.0.0', 'ACL rules for subcommands');
+        $this->skipOnDragonfly('ACL rules for subcommands');
+
+        if (self::$is_sentinel) {
+            $this->markTestSkipped('The user would be created on a node of the sentinel.');
+        }
+
+        $rules = ['-keys', '-memory', '-object', '-monitor', '-psubscribe', '-client|list'];
+        $refused = [['KEYS', '*'], ['MEMORY', 'USAGE', 'pca'], ['OBJECT', 'IDLETIME', 'pca'], ['MONITOR'], ['PSUBSCRIBE', 'pca'], ['CLIENT', 'LIST']];
+        $config = Config::get('redis.0', []);
+        $nodes = self::$is_cluster ? array_map(static fn (string $node): array => array_combine(['host', 'port'], explode(':', $node)), $config['nodes']) : [$config];
+
+        $admins = array_map(fn (array $node): Redis|Predis|RedisCluster|PredisCluster => (new RedisDashboard(new Template(), $this->client))->connect($node), $nodes);
+
+        $acl = static function (string ...$args) use ($admins): void {
+            foreach ($admins as $admin) {
+                $admin->consoleCommand(['ACL', ...$args]);
+            }
+        };
+
+        $this->redis->set('pu-refused:1', 'value');
+
+        try {
+            $acl('SETUSER', 'pu-limited', 'reset', 'on', '>pu-pass', '~*', '&*', '+@all', ...$rules);
+
+            $dashboard = new RedisDashboard(new Template(), $this->client);
+            $redis = $dashboard->connect(['username' => 'pu-limited', 'password' => 'pu-pass', 'database' => self::$is_cluster ? 0 : 10] + $config);
+
+            foreach ($refused as $command) {
+                $this->assertFalse($this->redis->isRefused($command), $command[0]);
+                $this->assertTrue($redis->isRefused($command), $command[0]);
+            }
+
+            $this->assertFalse($redis->isRefused(['GET', 'pu-refused:1']));
+            $this->assertSame('', $redis->keyEncoding('pu-refused:1'));
+
+            // The transactions of the checks are closed.
+            $this->assertSame('value', $redis->get('pu-refused:1'));
+        } finally {
+            $acl('DELUSER', 'pu-limited');
+        }
+    }
 }

@@ -27,6 +27,20 @@ trait RedisExtra {
     private ?string $key_info_sha = null;
 
     /**
+     * @param array<int, string> $command
+     */
+    public function isRefused(array $command): bool {
+        if ($this->commandError(['MULTI']) !== null) {
+            return false;
+        }
+
+        $error = $this->commandError($command);
+        $this->commandError(['DISCARD']);
+
+        return $error !== null && preg_match('/^NOPERM|unknown (sub)?command/i', $error) === 1;
+    }
+
+    /**
      * Sizes from pipelineKeys(), a removed key comes back with TTL -2.
      *
      * @param array<int|string, mixed> $info

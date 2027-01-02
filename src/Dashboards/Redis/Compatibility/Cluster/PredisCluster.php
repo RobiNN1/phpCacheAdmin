@@ -645,6 +645,21 @@ class PredisCluster extends PredisClient implements RedisCompatibilityInterface 
         return implode("\n\n", $replies);
     }
 
+    /**
+     * Error of a command, in a cluster from one node.
+     *
+     * @param array<int, string> $command
+     */
+    private function commandError(array $command): ?string {
+        try {
+            $this->nodes[$this->first_node]->executeCommand(RawCommand::create(...$command));
+
+            return null;
+        } catch (Exception $e) {
+            return $e->getMessage();
+        }
+    }
+
     public function commandExists(string $command): bool {
         $info = $this->nodes[$this->first_node]->executeRaw(['COMMAND', 'INFO', $command]);
 

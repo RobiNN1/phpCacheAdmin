@@ -451,7 +451,7 @@ class PHPMem {
             }
 
             if ($last !== 'END' && $last !== 'EN') {
-                throw new MemcachedException('metadump failed: '.$last);
+                throw new MemcachedException('The server cannot list its keys, "lru_crawler metadump" failed: '.$last);
             }
 
             // Memcached >= 1.6.43 prefixes the dump with an OK line

@@ -63,7 +63,7 @@
                         {% elseif item_key == 'ttl' and item is not same as('') %}
                             {{- macros.ttl(item) -}}
                         {% elseif item_key starts with 'bytes_' %}
-                            {{- item|bytes -}}
+                            {{- item is null ? '–' : item|bytes -}}
                         {% else %}
                             {{- item -}}
                         {% endif %}

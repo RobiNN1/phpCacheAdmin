@@ -393,6 +393,21 @@ class Predis extends Client implements RedisCompatibilityInterface {
         return (string) $this->rawcommand('MEMORY', 'DOCTOR');
     }
 
+    /**
+     * Error of a command, in a cluster from one node.
+     *
+     * @param array<int, string> $command
+     */
+    private function commandError(array $command): ?string {
+        try {
+            $this->executeCommand(RawCommand::create(...$command));
+
+            return null;
+        } catch (Exception $e) {
+            return $e->getMessage();
+        }
+    }
+
     public function commandExists(string $command): bool {
         $info = $this->rawcommand('COMMAND', 'INFO', $command);
 

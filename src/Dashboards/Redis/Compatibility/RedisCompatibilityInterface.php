@@ -263,6 +263,13 @@ interface RedisCompatibilityInterface {
     public function commandExists(string $command): bool;
 
     /**
+     * Whether an ACL or a managed service refuses the command. It is only queued in a transaction, so it does not run.
+     *
+     * @param array<int, string> $command
+     */
+    public function isRefused(array $command): bool;
+
+    /**
      * Get the connected clients with the dashboard's own connection marked.
      *
      * @return array<int, array<string, mixed>>

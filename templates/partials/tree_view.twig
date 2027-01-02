@@ -51,7 +51,7 @@
                             {% elseif item_key == 'ttl' and kitem is not same as('') %}
                                 {{- macros.ttl(kitem) -}}
                             {% elseif item_key starts with 'bytes_' %}
-                                <span class="file-size" data-bytes="{{ kitem }}">{{- kitem|bytes -}}</span>
+                                <span class="file-size" data-bytes="{{ kitem ?? 0 }}">{{- kitem is null ? '–' : kitem|bytes -}}</span>
                             {% else %}
                                 {{- kitem -}}
                             {% endif %}

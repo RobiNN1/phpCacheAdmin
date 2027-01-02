@@ -400,7 +400,11 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
     }
 
     public function keyEncoding(string $key): string {
-        $encoding = $this->object('encoding', $key);
+        try {
+            $encoding = $this->object('encoding', $key);
+        } catch (RedisException) {
+            return ''; // Refused by an ACL.
+        }
 
         return is_string($encoding) ? $encoding : '';
     }
@@ -480,6 +484,21 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
      */
     public function memoryDoctor(): string {
         return (string) $this->rawcommand('MEMORY', 'DOCTOR');
+    }
+
+    /**
+     * Error of a command, in a cluster from one node.
+     *
+     * @param array<int, string> $command
+     */
+    private function commandError(array $command): ?string {
+        try {
+            $this->clearLastError();
+
+            return $this->rawcommand(...$command) === false ? $this->getLastError() : null;
+        } catch (RedisException $e) {
+            return $e->getMessage();
+        }
     }
 
     public function commandExists(string $command): bool {
@@ -570,7 +589,12 @@ class Redis extends \Redis implements RedisCompatibilityInterface {
     public function pubSubStats(string $pattern = '*'): array {
         $channels = $this->rawcommand('PUBSUB', 'CHANNELS', $pattern);
         $numsub = is_array($channels) && $channels !== [] ? $this->rawcommand('PUBSUB', 'NUMSUB', ...$channels) : [];
-        $numpat = $this->rawcommand('PUBSUB', 'NUMPAT');
+
+        try {
+            $numpat = $this->rawcommand('PUBSUB', 'NUMPAT');
+        } catch (RedisException) {
+            $numpat = 0; // Refused by an ACL.
+        }
 
         return [
             'channels' => $this->parseNumSubReply(is_array($numsub) ? $numsub : []),

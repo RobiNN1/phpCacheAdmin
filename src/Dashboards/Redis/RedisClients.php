@@ -37,7 +37,7 @@ trait RedisClients {
      */
     private function clientsTab(): array {
         if (!$this->isCommandSupported('CLIENT')) {
-            return ['tab_error' => 'The CLIENT command is disabled on your server.'];
+            return ['tab_error' => 'The CLIENT LIST command is not available on your server, or the user is not allowed to run it.'];
         }
 
         if (isset($_POST['kill_client'])) {

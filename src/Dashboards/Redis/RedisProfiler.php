@@ -35,7 +35,7 @@ trait RedisProfiler {
      */
     private function profilerTab(): array {
         if (!$this->isCommandSupported('MONITOR')) {
-            return ['tab_error' => 'MONITOR command is disabled on this server.'];
+            return ['tab_error' => 'The MONITOR command is not available on your server, or the user is not allowed to run it.'];
         }
 
         return ['window' => $this->profiler_window];

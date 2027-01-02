@@ -28,6 +28,11 @@ trait MemcachedSlabs {
      */
     private function slabsTab(): array {
         $slabs = $this->memcached->getSlabsStats();
+
+        if ($slabs['meta'] === []) {
+            return ['tab_error' => 'The "stats slabs" command is not available on your server.'];
+        }
+
         $classes = $this->slabClasses((array) $slabs['slabs'], $this->memcached->getItemsStats());
         $total = $this->columnTotals($classes, ['id', 'chunk_size', 'age']);
 
@@ -97,6 +102,10 @@ trait MemcachedSlabs {
             }
 
             $classes[] = $class;
+        }
+
+        if ($classes === [] && (int) ($this->memcached->getServerStats()['curr_items'] ?? 0) > 0) {
+            return ['tab_error' => 'The "stats items" command is not available on your server.'];
         }
 
         usort($classes, static fn (array $a, array $b): int => $a['id'] <=> $b['id']);

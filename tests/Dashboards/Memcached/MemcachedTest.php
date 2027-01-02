@@ -14,6 +14,7 @@ use JsonException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionException;
+use ReflectionMethod;
 use RobiNN\Pca\Config;
 use RobiNN\Pca\Dashboards\DashboardException;
 use RobiNN\Pca\Dashboards\Memcached\MemcachedDashboard;
@@ -1871,5 +1872,26 @@ final class MemcachedTest extends TestCase {
 
         $this->memcached->delete('pu-object');
         $this->memcached->delete('pu-text');
+    }
+
+    /**
+     * Managed services allow only "stats" and "stats reset".
+     *
+     * @throws DashboardException|ReflectionException|MemcachedException
+     */
+    public function testRefusedCommands(): void {
+        $this->memcached->set('pu-refused', 'value');
+        $this->dashboard->memcached = new class(['host' => Config::get('memcached.0.host'), 'port' => Config::get('memcached.0.port')]) extends PHPMem {
+            public function runCommand(string $command): string {
+                return preg_match('/^stats [^r]/', $command) === 1 ? 'ERROR' : parent::runCommand($command);
+            }
+        };
+
+        foreach (['slabsTab', 'itemsTab', 'connectionsTab'] as $tab) {
+            $data = (new ReflectionMethod($this->dashboard, $tab))->invoke($this->dashboard);
+            $this->assertStringContainsString('is not available on your server', $data['tab_error'] ?? '', $tab);
+        }
+
+        $this->memcached->delete('pu-refused');
     }
 }

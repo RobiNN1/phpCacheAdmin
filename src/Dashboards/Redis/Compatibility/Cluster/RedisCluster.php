@@ -484,7 +484,11 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
      * @throws RedisClusterException
      */
     public function keyEncoding(string $key): string {
-        $encoding = $this->object('encoding', $key);
+        try {
+            $encoding = $this->object('encoding', $key);
+        } catch (RedisClusterException) {
+            return ''; // Refused by an ACL.
+        }
 
         return is_string($encoding) ? $encoding : '';
     }
@@ -684,6 +688,21 @@ class RedisCluster extends \RedisCluster implements RedisCompatibilityInterface 
         }
 
         return implode("\n\n", $replies);
+    }
+
+    /**
+     * Error of a command, in a cluster from one node.
+     *
+     * @param array<int, string> $command
+     */
+    private function commandError(array $command): ?string {
+        try {
+            $this->clearLastError();
+
+            return $this->rawcommand($this->firstNode(), ...$command) === false ? $this->getLastError() : null;
+        } catch (RedisClusterException $e) {
+            return $e->getMessage();
+        }
     }
 
     /**

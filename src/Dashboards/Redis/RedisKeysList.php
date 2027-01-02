@@ -44,7 +44,7 @@ trait RedisKeysList {
     public function keyFilters(): KeyFilters {
         $types = ['string', 'hash', 'list', 'set', 'zset', 'stream', 'json', 'vectorset'];
 
-        return new KeyFilters(['type', 'noexp', 'expin', 'minsize', 'maxsize'], array_combine($types, $types));
+        return new KeyFilters(['type', 'noexp', 'expin', ...($this->isCommandSupported('MEMORY') ? ['minsize', 'maxsize'] : [])], array_combine($types, $types));
     }
 
     /**
@@ -283,7 +283,7 @@ trait RedisKeysList {
      * @throws Exception
      */
     private function usesScan(): bool {
-        return $this->isScanLimited() || ($this->isDragonfly() && $this->redis->databaseSize() > $this->dragonfly_keys_limit);
+        return $this->isScanLimited() || !$this->isCommandSupported('KEYS') || ($this->isDragonfly() && $this->redis->databaseSize() > $this->dragonfly_keys_limit);
     }
 
     /**
@@ -294,7 +294,7 @@ trait RedisKeysList {
     private function isScanLimited(): bool {
         $scan_threshold = Config::get('redisoptions.scanthreshold', 100_000);
 
-        return Config::get('redisoptions.scansize') !== null || $this->redis->databaseSize() > $scan_threshold || !$this->isCommandSupported('KEYS');
+        return Config::get('redisoptions.scansize') !== null || $this->redis->databaseSize() > $scan_threshold;
     }
 
     /**
@@ -364,8 +364,21 @@ trait RedisKeysList {
     public function isCommandSupported(string $command): bool {
         static $supported = [];
 
+        // Managed services (ElastiCache, ...) or an ACL often refuse these.
+        $restricted = [
+            'CLIENT'     => ['CLIENT', 'LIST'],
+            'CONFIG'     => ['CONFIG', 'GET', 'maxmemory'],
+            'KEYS'       => ['KEYS', '*'],
+            'LATENCY'    => ['LATENCY', 'LATEST'],
+            'MEMORY'     => ['MEMORY', 'USAGE', 'pca'],
+            'MONITOR'    => ['MONITOR'],
+            'OBJECT'     => ['OBJECT', 'IDLETIME', 'pca'],
+            'PSUBSCRIBE' => ['PSUBSCRIBE', 'pca'],
+            'SLOWLOG'    => ['SLOWLOG', 'LEN'],
+        ];
+
         try {
-            return $supported[$command] ??= $this->redis->commandExists(strtolower($command));
+            return $supported[$command] ??= $this->redis->commandExists(strtolower($command)) && !(isset($restricted[$command]) && $this->redis->isRefused($restricted[$command]));
         } catch (Exception) {
             return false;
         }
@@ -408,7 +421,7 @@ trait RedisKeysList {
         $ttl = $data['ttl'] ?? -1;
 
         return [
-            'bytes_size' => $data['size'] ?? 0,
+            'bytes_size' => ($data['size'] ?? 0) ?: null, // unknown without MEMORY USAGE
             'type'       => $data['type'] ?? 'unknown',
             'ttl'        => $ttl === -1 ? 'Doesn\'t expire' : $ttl,
         ];

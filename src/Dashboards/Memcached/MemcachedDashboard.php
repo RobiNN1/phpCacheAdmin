@@ -122,15 +122,19 @@ class MemcachedDashboard implements DashboardInterface {
         }
 
         $this->template->addGlobal('servers', Helpers::serverSelector($this->servers, $this->current_server));
+        $tabs = '';
 
         try {
             $this->memcached = $this->connect($this->servers[$this->current_server]);
             $this->template->addGlobal('ajax_panels', true);
             $this->template->addGlobal('side', Helpers::panels($this->getPanelsData()));
 
-            return $this->renderTabs().$this->mainDashboard();
+            $tabs = $this->renderTabs();
+
+            return $tabs.$this->mainDashboard();
         } catch (DashboardException|MemcachedException $e) {
-            return $this->template->render('components/alert', ['message' => htmlspecialchars($e->getMessage()), 'alert_color' => 'error', 'inline' => true]);
+            // The other tabs can still work.
+            return $tabs.$this->template->render('components/alert', ['message' => htmlspecialchars($e->getMessage()), 'alert_color' => 'error', 'inline' => true]);
         }
     }
 }

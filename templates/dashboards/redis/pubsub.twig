@@ -266,7 +266,13 @@
 
                 const data = ajax_ok(request) ? parse_json(request) : null;
 
-                if (data === null || data.error) {
+                if (data?.error) {
+                    subscribe_btn.click();
+                    append_message({channel: 'Error', message: data.error, time: Math.floor(Date.now() / 1000)});
+                    return;
+                }
+
+                if (data === null) {
                     setTimeout(poll_messages, 2000);
                     return;
                 }

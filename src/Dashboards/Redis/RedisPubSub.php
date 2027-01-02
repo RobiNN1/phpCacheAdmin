@@ -61,6 +61,10 @@ trait RedisPubSub {
         $pattern = (string) Http::post('pattern', '*');
         $window = min(max(Http::post('window', (int) Config::get('redisoptions.pubsubwindow', 5)), 1), 10);
 
+        if (!$this->isCommandSupported('PSUBSCRIBE')) {
+            return Helpers::ajaxJson(['error' => 'The PSUBSCRIBE command is not available on your server, or the user is not allowed to run it.']);
+        }
+
         // Release the session lock, capturing messages blocks for the whole window.
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();

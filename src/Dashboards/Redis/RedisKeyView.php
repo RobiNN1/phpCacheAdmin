@@ -70,7 +70,7 @@ trait RedisKeyView {
             'type'            => $type,
             'ttl'             => Format::seconds($ttl),
             'expires_at'      => $ttl > 0 ? Format::time(time() + $ttl) : '',
-            'size'            => Format::bytes($this->redis->size($key)),
+            'size'            => $this->isCommandSupported('MEMORY') ? Format::bytes($this->redis->size($key)) : '',
             'encoding'        => $this->redis->keyEncoding($key),
             'value_mode'      => $mode,
             'add_subkey_url'  => Http::queryString([], ['form' => 'new', 'key' => $key]),

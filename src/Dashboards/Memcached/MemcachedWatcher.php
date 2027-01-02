@@ -135,15 +135,7 @@ trait MemcachedWatcher {
      * @throws MemcachedException
      */
     private function openWatcher(string $modes) {
-        $server = $this->servers[$this->current_server];
-        $address = isset($server['path']) ? 'unix://'.$server['path'] : 'tcp://'.$server['host'].':'.($server['port'] ?? 11211);
-
-        $stream = @stream_socket_client($address, $error_code, $error_message, 3);
-
-        if ($stream === false) {
-            throw new MemcachedException('Could not open a watcher connection: '.$error_code.' - '.$error_message);
-        }
-
+        $stream = $this->memcached->open(3);
         stream_set_timeout($stream, 3);
         fwrite($stream, 'watch '.$modes."\r\n");
 

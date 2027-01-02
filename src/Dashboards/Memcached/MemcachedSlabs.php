@@ -104,7 +104,7 @@ trait MemcachedSlabs {
             $classes[] = $class;
         }
 
-        if ($classes === [] && (int) ($this->memcached->getServerStats()['curr_items'] ?? 0) > 0) {
+        if ($classes === [] && (int) ($this->memcached->getServerStats()['curr_items'] ?? 1) > 0) {
             return ['tab_error' => 'The "stats items" command is not available on your server.'];
         }
 

@@ -219,6 +219,8 @@ Memcached:
 - `PCA_MEMCACHED_0_HOST` Optional when a path is specified.
 - `PCA_MEMCACHED_0_PORT` Optional when the default port is used.
 - `PCA_MEMCACHED_0_PATH` Unix domain socket (optional).
+- `PCA_MEMCACHED_0_SCHEME` Connection scheme (optional). If you need a TLS connection, set it to `tls`.
+- `PCA_MEMCACHED_0_SSL` [SSL options](https://www.php.net/manual/en/context.ssl.php) for TLS (optional). You can set a value as JSON `{"cafile":"ca.pem","verify_peer":true}`.
 
 APCu and OPcache:
 

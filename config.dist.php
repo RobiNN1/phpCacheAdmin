@@ -76,6 +76,8 @@ return [
             'host' => '127.0.0.1', // Optional when a path is specified.
             'port' => 11211, // Optional when the default port is used.
             //'path' => '/var/run/memcached/memcached.sock', // Unix domain socket (optional).
+            //'scheme' => 'tls', // Connection scheme (optional).
+            //'ssl' => ['cafile' => 'ca.pem', 'verify_peer' => true], // SSL options for TLS https://www.php.net/manual/en/context.ssl.php (optional).
             //'separator' => ':', // Separator for tree view (optional).
             //'extension' => true, // Enable Memcached extension only for get and set operations (optional).
             //'readonly' => true, // Block all destructive actions only on this server (optional).

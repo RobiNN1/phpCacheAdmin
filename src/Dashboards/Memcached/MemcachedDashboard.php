@@ -89,7 +89,15 @@ class MemcachedDashboard implements DashboardInterface {
 
         if (!$memcached->isConnected()) {
             $connection = $server['path'] ?? $server['host'].':'.$server['port'];
-            throw new DashboardException(sprintf('Failed to connect to Memcached server %s.', $connection));
+            $reason = '';
+
+            try {
+                fclose($memcached->open());
+            } catch (MemcachedException $e) {
+                $reason = ' '.$e->getMessage();
+            }
+
+            throw new DashboardException(sprintf('Failed to connect to Memcached server %s.', $connection).$reason);
         }
 
         return $memcached;

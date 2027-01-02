@@ -19,8 +19,7 @@ trait MemcachedPanels {
         try {
             $title = 'PHPMem';
 
-            $server = $this->servers[$this->current_server];
-            if (isset($server['extension']) && $server['extension'] === true && extension_loaded('memcached')) {
+            if ($this->usesExtension()) {
                 $title .= ' + Memcached';
             }
 
@@ -30,7 +29,7 @@ trait MemcachedPanels {
                 [
                     'title' => $title,
                     'data'  => [
-                        'Version' => $info['version'],
+                        'Version' => $info['version'] ?? $this->memcached->version(),
                         'Uptime'  => Format::seconds($info['uptime'] ?? 0, false),
                     ],
                 ],

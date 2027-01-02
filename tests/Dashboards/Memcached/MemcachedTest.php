@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Tests\Dashboards\Memcached;
 
 use ArrayObject;
+use Exception;
 use Iterator;
 use JsonException;
 use PDO;
@@ -62,6 +63,49 @@ final class MemcachedTest extends TestCase {
      */
     public static function tearDownAfterClass(): void {
         (new PHPMem(['host' => Config::get('memcached.0.host'), 'port' => Config::get('memcached.0.port')]))->flush();
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testServerWithoutStats(): void {
+        $memcached = new class(['host' => Config::get('memcached.0.host'), 'port' => Config::get('memcached.0.port')]) extends PHPMem {
+            public function runCommand(string $command): string {
+                return match (true) {
+                    str_starts_with($command, 'stats') => 'ERROR',
+                    $command === 'version' => 'VERSION 1.4.24',
+                    default => parent::runCommand($command),
+                };
+            }
+        };
+        $this->dashboard->memcached = $memcached;
+
+        $this->assertTrue($memcached->isConnected());
+        $this->assertTrue($memcached->set('pu-no-stats', 'value', 500));
+        $this->assertSame('value', $memcached->getItem('pu-no-stats')['value'] ?? null);
+        $this->assertSame('1.4.24', $this->callPrivate($this->dashboard, 'getPanelsData')[0]['data']['Version']);
+        $this->assertStringContainsString('is not available on your server', $this->callPrivate($this->dashboard, 'itemsTab')['tab_error'] ?? '');
+
+        $this->expectExceptionObject(new MemcachedException('The server cannot list its keys, "stats items" failed: ERROR'));
+        $memcached->getKeys();
+    }
+
+    public function testExtensionIsNotUsedWithTls(): void {
+        $this->assertSame(extension_loaded('memcached'), PHPMem::usesExtension(['extension' => true]));
+        $this->assertFalse(PHPMem::usesExtension([]));
+        $this->assertFalse(PHPMem::usesExtension(['extension' => true, 'scheme' => 'tls']));
+    }
+
+    /**
+     * @throws MemcachedException
+     */
+    public function testTlsToAServerWithoutTls(): void {
+        $memcached = new PHPMem(['host' => Config::get('memcached.0.host'), 'port' => Config::get('memcached.0.port'), 'scheme' => 'tls']);
+
+        $this->assertFalse($memcached->isConnected());
+
+        $this->expectExceptionObject(new MemcachedException('Could not connect: the TLS handshake failed, check the certificate and the ssl options.'));
+        $memcached->open();
     }
 
     private function consoleHistoryFile(): string {

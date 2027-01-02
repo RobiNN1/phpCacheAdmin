@@ -48,10 +48,10 @@ class PHPMem {
     private ?Memcached $memcached = null;
 
     /**
-     * @param array<string, int|string|bool> $server
+     * @param array<string, mixed> $server
      */
     public function __construct(protected array $server = []) {
-        if (isset($this->server['extension']) && $this->server['extension'] === true && extension_loaded('memcached')) {
+        if (self::usesExtension($this->server)) {
             $this->memcached = new Memcached();
 
             if (isset($this->server['path'])) {
@@ -60,6 +60,15 @@ class PHPMem {
                 $this->memcached->addServer($this->server['host'], (int) $this->server['port']);
             }
         }
+    }
+
+    /**
+     * The extension cannot use TLS.
+     *
+     * @param array<string, mixed> $server
+     */
+    public static function usesExtension(array $server): bool {
+        return ($server['extension'] ?? false) === true && ($server['scheme'] ?? '') !== 'tls' && extension_loaded('memcached');
     }
 
     /**
@@ -414,9 +423,8 @@ class PHPMem {
 
     public function isConnected(): bool {
         try {
-            $stats = $this->getServerStats();
-
-            return isset($stats['pid']) && $stats['pid'] > 0;
+            // Some managed services have no stats.
+            return $this->getServerStats() !== [] || str_starts_with($this->runCommand('version'), 'VERSION ');
         } catch (MemcachedException) {
             return false;
         }
@@ -463,6 +471,11 @@ class PHPMem {
         }
 
         $slabs_raw = $this->runCommand('stats items');
+
+        if (str_starts_with($slabs_raw, 'ERROR')) {
+            throw new MemcachedException('The server cannot list its keys, "stats items" failed: '.$slabs_raw);
+        }
+
         $keys = [];
         $seen_slabs = [];
         $seen_keys = [];
@@ -578,7 +591,13 @@ class PHPMem {
             return $data;
         }
 
-        foreach ($this->getKeys() as $line) {
+        try {
+            $lines = $this->getKeys();
+        } catch (MemcachedException) {
+            return [];
+        }
+
+        foreach ($lines as $line) {
             $data = $this->parseLine($line);
 
             if (urldecode((string) ($data['key'] ?? '')) !== $key) {
@@ -719,16 +738,29 @@ class PHPMem {
             return; // Already connected
         }
 
-        $address = isset($this->server['path']) ? 'unix://'.$this->server['path'] : 'tcp://'.$this->server['host'].':'.$this->server['port'];
-        $stream = @stream_socket_client($address, $error_code, $error_message, 0.5);
+        $this->stream = $this->open();
+    }
+
+    /**
+     * @return resource
+     *
+     * @throws MemcachedException
+     */
+    public function open(float $timeout = 0.5) {
+        $scheme = ($this->server['scheme'] ?? '') === 'tls' ? 'tls' : 'tcp';
+        $address = isset($this->server['path']) ? 'unix://'.$this->server['path'] : $scheme.'://'.$this->server['host'].':'.$this->server['port'];
+        $context = stream_context_create(['ssl' => $this->server['ssl'] ?? []]);
+        $stream = @stream_socket_client($address, $error_code, $error_message, $timeout, STREAM_CLIENT_CONNECT, $context);
 
         if ($stream === false) {
-            throw new MemcachedException('Could not connect: '.$error_code.' - '.$error_message);
+            // A failed handshake has no message.
+            throw new MemcachedException('Could not connect: '.($error_message !== '' ? $error_code.' - '.$error_message : 'the TLS handshake failed, check the certificate and the ssl options.'));
         }
 
         stream_set_timeout($stream, 5); // Read timeout, reads return early when data arrives
         stream_set_chunk_size($stream, 65536); // With the default 8 kB, large dumps need 8x more reads
-        $this->stream = $stream;
+
+        return $stream;
     }
 
     public function __destruct() {

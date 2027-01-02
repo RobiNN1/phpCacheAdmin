@@ -99,6 +99,8 @@ class Settings {
             'host'      => ['type' => 'text', 'label' => 'Host', 'placeholder' => '127.0.0.1'],
             'port'      => ['type' => 'int', 'label' => 'Port', 'placeholder' => '11211', 'min' => 1, 'max' => 65535],
             'path'      => ['type' => 'text', 'label' => 'Unix socket', 'placeholder' => '/var/run/memcached/memcached.sock'],
+            'scheme'    => ['type' => 'select', 'label' => 'Connection', 'options' => ['' => 'TCP', 'tls' => 'TLS']],
+            'ssl'       => ['type' => 'json', 'label' => 'SSL options (JSON)', 'placeholder' => '{"cafile": "ca.pem", "verify_peer": true}'],
             'separator' => ['type' => 'text', 'label' => 'Tree view separator', 'placeholder' => ':', 'max' => 10, 'raw' => true],
             'extension' => ['type' => 'bool', 'label' => 'Use the Memcached extension for get/set'],
             'color'     => ['type' => 'select', 'label' => 'Color', 'options' => self::COLOR_OPTIONS, 'help' => 'Marks the server, e.g. red for production.'],

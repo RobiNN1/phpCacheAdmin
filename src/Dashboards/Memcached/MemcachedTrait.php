@@ -64,8 +64,7 @@ trait MemcachedTrait {
             $info = $this->readableStats($this->memcached->getServerStats());
             $info += ['settings' => $this->readableStats($this->memcached->getServerStats('settings'))];
 
-            $server = $this->servers[$this->current_server];
-            if (isset($server['extension']) && $server['extension'] === true && extension_loaded('memcached')) {
+            if ($this->usesExtension()) {
                 $info += Helpers::getExtIniInfo('memcached');
             }
 
@@ -196,7 +195,7 @@ trait MemcachedTrait {
 
             return [
                     'keys'      => [],
-                    'all_keys'  => $this->memcached->getServerStats()['curr_items'],
+                    'all_keys'  => $this->memcached->getServerStats()['curr_items'] ?? 0,
                     'paginator' => '',
                 ] + $this->keyFiltersData(null);
         }
@@ -233,7 +232,7 @@ trait MemcachedTrait {
 
         return [
                 'keys'      => $keys_to_display,
-                'all_keys'  => $this->memcached->getServerStats()['curr_items'],
+                'all_keys'  => $this->memcached->getServerStats()['curr_items'] ?? 0,
                 'paginator' => $paginator->render(),
                 'view_key'  => Http::queryString([], ['view' => 'key', 'key' => '__key__']),
             ] + $this->keyFiltersData(count($raw_key_lines));
@@ -303,10 +302,7 @@ trait MemcachedTrait {
      * With the extension, values are decoded and encoded by it, so the flags are its business.
      */
     private function usesExtension(): bool {
-        $server = $this->servers[$this->current_server] ?? [];
-
-        // The same check as in PHPMem, without the extension loaded it falls back to the raw protocol.
-        return ($server['extension'] ?? false) && extension_loaded('memcached');
+        return PHPMem::usesExtension($this->servers[$this->current_server] ?? []);
     }
 
     /**
